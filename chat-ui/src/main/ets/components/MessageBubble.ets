@@ -1,9 +1,4 @@
-/**
- * 消息气泡：用户/AI 双样式、流式光标、Markdown、引用、工具调用和反馈区域。
- *
- * 引用与工具调用是 UI 层的可选扩展，不要求 core 改变 ChatMessage 模型；
- * 宿主可以按消息 ID 传入对应数据并接收操作事件。
- */
+/** 引用和工具调用数据由宿主按消息 ID 提供。 */
 
 import { Attachment, ChatMessage, MessageStatus } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';

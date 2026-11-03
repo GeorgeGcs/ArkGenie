@@ -1,8 +1,3 @@
-/**
- * 消息模型：角色、状态与内容定义。
- * 状态机：idle → sending → streaming → done / error / cancelled
- */
-
 export enum MessageRole {
   USER = 'user',
   ASSISTANT = 'assistant',
@@ -29,7 +24,7 @@ export enum MessageContentType {
   ERROR = 'error'
 }
 
-/** 附件（图片/文件等），M1 仅记录元数据 */
+/** 附件元数据；上传和内容读取由宿主处理。 */
 export interface Attachment {
   kind: string;
   uri: string;
@@ -37,12 +32,7 @@ export interface Attachment {
   mimeType?: string;
 }
 
-/**
- * 可安全落盘/跨进程传输的消息快照。
- *
- * 快照只包含数据，不携带任何函数或远端代码，因此可以交给宿主应用
- * 的 Preferences/关系型数据库适配器实现持久化。
- */
+/** 会话存储使用的消息数据结构。 */
 export interface ChatMessageSnapshot {
   id: string;
   role: string;
@@ -98,7 +88,7 @@ export class ChatMessage {
     return wire;
   }
 
-  /** 将消息转换为不含运行时状态的持久化快照。 */
+  /** 转换为会话存储使用的数据结构。 */
   toSnapshot(): ChatMessageSnapshot {
     const attachments: Attachment[] = [];
     for (const item of this.attachments) {
@@ -122,7 +112,7 @@ export class ChatMessage {
     };
   }
 
-  /** 从持久化快照恢复消息；未知枚举值会降级为安全的默认值。 */
+  /** 恢复快照；未知枚举值使用默认值。 */
   static fromSnapshot(snapshot: ChatMessageSnapshot): ChatMessage {
     const role = ChatMessage.parseRole(snapshot.role);
     const message = new ChatMessage(snapshot.id, role, snapshot.content, snapshot.createdAt);

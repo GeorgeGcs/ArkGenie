@@ -1,9 +1,4 @@
-/**
- * A2UI 协议模型、解析与安全校验。
- *
- * 远端只能传递声明式数据，客户端只渲染预批准的组件类型，永远不会
- * eval 或执行远端脚本。解析器与渲染器之间使用同一份 Catalog 白名单。
- */
+/** A2UI 消息解析、组件目录校验与 Surface 状态。 */
 
 export enum A2uiOp {
   CREATE_SURFACE = 'createSurface',
@@ -153,7 +148,7 @@ export class ComponentCatalog {
   }
 }
 
-/** 严格 JSON 解析；任何结构错误都以可读错误返回给调用方。 */
+/** 解析操作消息，结构错误抛出 Error。 */
 export class A2uiParser {
   static parse(input: string): A2uiMessage[] {
     let value: Object;

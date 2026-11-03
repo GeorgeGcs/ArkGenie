@@ -1,7 +1,4 @@
-/**
- * 输入区：多行输入 + 发送/停止切换，并提供可插拔的语音与附件入口。
- * 入口默认关闭，宿主通过 enableVoice/enableAttachment 和对应事件接入能力。
- */
+/** 语音和附件按钮默认隐藏，由宿主提供对应事件处理。 */
 
 import { ChatTheme } from '../theme/ChatTheme';
 

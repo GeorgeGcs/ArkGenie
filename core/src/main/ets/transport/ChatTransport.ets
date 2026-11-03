@@ -1,8 +1,3 @@
-/**
- * 传输层抽象：一次"发送消息并流式接收回复"即一次 send 调用。
- * 内置实现：SseTransport（SSE）、MockTransport（本地演示数据源）。
- */
-
 import { WireMessage } from '../model/ChatMessage';
 
 export interface ChatRequest {

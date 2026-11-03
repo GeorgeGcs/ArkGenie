@@ -1,10 +1,4 @@
-/**
- * 轻量 Markdown 渲染器。
- *
- * 这是一个面向流式输出的降级实现：它不依赖第三方 Markdown 引擎，
- * 对标题、段落、列表、引用和 fenced code block 提供稳定的基础渲染。
- * 未闭合的代码围栏也会立即显示，适合逐 token 更新的消息。
- */
+/** 支持段落、标题、列表、引用和代码块；行内标记按纯文本显示。 */
 
 import { ChatTheme } from '../theme/ChatTheme';
 

@@ -1,7 +1,4 @@
-/**
- * Mock 传输：本地演示数据源，逐词吐字模拟流式回复。
- * 评审/体验者无需 API Key 即可体验全部 UI；也可用于单元测试。
- */
+/** 按固定间隔输出本地文本，不发起网络请求。 */
 
 import { ChatRequest, ChatTask, ChatTransport, StreamCallbacks } from './ChatTransport';
 

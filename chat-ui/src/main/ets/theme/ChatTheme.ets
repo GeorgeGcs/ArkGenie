@@ -1,6 +1,3 @@
-/**
- * 主题 Token：颜色/圆角/字号集中可配，支持深色模式由调用方切换。
- */
 export class ChatTheme {
   userBubbleColor: ResourceColor = '#0A59F7';
   userTextColor: ResourceColor = '#FFFFFF';

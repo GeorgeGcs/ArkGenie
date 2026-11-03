@@ -1,9 +1,3 @@
-/**
- * ArkGenie Demo 主页：
- * 默认使用 MockTransport（无需 API Key）；
- * 接入真实大模型时替换为 OpenAiCompatibleProvider。
- */
-
 import { ChatController } from '@arkgenie/core';
 import { ChatView } from '@arkgenie/chat-ui';
 import { GenUiDemo } from '../components/GenUiDemo';
@@ -22,7 +16,6 @@ struct Index {
 
   build() {
     Column() {
-      // 顶部标题栏
       Row() {
         Text('ArkGenie Demo')
           .fontSize(18)

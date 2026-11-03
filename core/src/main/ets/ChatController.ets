@@ -1,10 +1,4 @@
-/**
- * ChatController：对话状态机与 UI 之间的桥梁。
- *
- * 除了基础的发送/停止/重试，它还负责把消息同步到 SessionManager，
- * 并通过 ChatEventBus 发出可观测事件。每次请求都有独立 requestId，
- * 被取消或结束的旧请求即使晚到回调，也不会污染当前消息。
- */
+/** 管理请求状态、消息缓冲和会话同步。 */
 
 import { Attachment, ChatMessage, MessageRole, MessageStatus, WireMessage } from './model/ChatMessage';
 import { ChatEventBus, ChatEventType } from './event/ChatEventBus';
@@ -117,7 +111,7 @@ export class ChatController {
     this.persistMessages();
   }
 
-  /** 在空闲时切换 Mock/真实 Provider，便于设置页动态切换服务。 */
+  /** 生成期间不能切换传输实例。 */
   setTransport(transport: ChatTransport): boolean {
     if (this.isGenerating) {
       return false;
@@ -126,12 +120,11 @@ export class ChatController {
     return true;
   }
 
-  /** 发送一条用户消息并请求流式回复。 */
   send(text: string): void {
     this.sendWithAttachments(text, []);
   }
 
-  /** 发送文本和附件；附件只作为安全元数据传给宿主/Provider。 */
+  /** 发送文本及附件元数据，不读取或上传附件内容。 */
   sendWithAttachments(text: string, attachments: Attachment[]): void {
     const trimmed = text.trim();
     if (trimmed.length === 0 || this.isGenerating) {
@@ -181,12 +174,11 @@ export class ChatController {
       try {
         task.cancel();
       } catch (e) {
-        // 取消是尽力操作，不能让 UI 崩溃。
+        // 状态已取消，忽略传输层清理异常。
       }
     }
   }
 
-  /** 重新生成最后一条 AI 回复。 */
   regenerate(): void {
     if (this.isGenerating) {
       return;
@@ -225,7 +217,6 @@ export class ChatController {
     this.persistMessages();
   }
 
-  /** 创建并切换到新会话。 */
   newSession(title: string = '新会话'): string {
     this.stop();
     const session = this.sessions.create(title);

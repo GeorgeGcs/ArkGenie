@@ -1,7 +1,4 @@
-/**
- * OpenAI 兼容协议 Provider：覆盖 DeepSeek / Qwen / 智谱 / 自建网关等
- * 所有遵循 OpenAI Chat Completions SSE 格式的服务。
- */
+/** OpenAI Chat Completions 流式协议适配。 */
 
 import { ChatRequest, ChatTask, ChatTransport, StreamCallbacks, ToolCall } from '../transport/ChatTransport';
 import { SseTransport } from '../transport/SseTransport';
@@ -51,7 +48,7 @@ export class OpenAiCompatibleProvider implements ChatTransport {
 
   send(request: ChatRequest, callbacks: StreamCallbacks): ChatTask {
     const config = this.config;
-    // 每次 send 独立聚合，Provider 可安全复用或并发调用。
+    // 聚合状态限定在单个请求内。
     const pending = new Map<number, ToolCall>();
     const sse = new SseTransport({
       url: config.baseUrl,

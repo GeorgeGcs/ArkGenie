@@ -9,10 +9,7 @@ import {
   A2uiParser
 } from './model/A2uiMessage';
 
-/**
- * A2UI Surface 控制器：接收协议消息、校验并维护当前 Surface。
- * 宿主应用可以把 emitAction 连接到自己的 Agent 传输层。
- */
+/** 应用 Surface 操作，并将交互事件交给宿主。 */
 @ObservedV2
 export class A2uiRendererController {
   @Trace version: number = 0;
@@ -58,9 +55,7 @@ export class A2uiRendererController {
   }
 }
 
-/**
- * 安全的内置组件渲染器。未知类型只显示降级提示，不执行远端代码。
- */
+/** 将目录中的组件映射为 ArkUI 视图。 */
 @ComponentV2
 export struct A2uiSurfaceView {
   @Require @Param controller: A2uiRendererController;

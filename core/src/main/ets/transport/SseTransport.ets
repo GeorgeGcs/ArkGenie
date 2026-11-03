@@ -1,7 +1,4 @@
-/**
- * SSE 客户端：基于 @kit.NetworkKit 的 requestInStream。
- * 支持行缓冲、[DONE] 收尾、取消、心跳超时和可选断线重连。
- */
+/** 基于 requestInStream 接收 SSE 数据行。 */
 
 import { http } from '@kit.NetworkKit';
 import util from '@ohos.util';
@@ -76,7 +73,7 @@ export class SseTransport implements ChatTransport {
       try {
         if (previous !== null) { previous.destroy(); }
       } catch (e) {
-        // 销毁是尽力操作。
+        // 清理异常不覆盖请求结果。
       }
     };
 

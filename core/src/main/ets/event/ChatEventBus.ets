@@ -1,7 +1,4 @@
-/**
- * 对话事件总线：把状态机与埋点、日志、工具调用 UI 解耦。
- * 监听器异常会被隔离，不会阻断消息传输。
- */
+/** 消息事件订阅；监听器异常单独处理。 */
 
 export enum ChatEventType {
   MESSAGE_SENT = 'message.sent',
@@ -18,7 +15,7 @@ export interface ChatEvent {
   timestamp: number;
   sessionId: string;
   messageId: string;
-  /** 事件数据只允许普通 JSON 值，禁止传递函数或可执行代码。 */
+  /** 附加数据；调用方应使用可序列化的值。 */
   payload?: Object;
 }
 
@@ -89,7 +86,7 @@ export class ChatEventBus {
       try {
         entry.listener(event);
       } catch (e) {
-        // 单个埋点/观察者故障不应影响对话主链路。
+        // 继续通知其余监听器。
       }
     }
   }

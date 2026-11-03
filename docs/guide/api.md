@@ -29,7 +29,7 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 ## Chat UI
 
 - `ChatView`：整页对话组件。
-- `MarkdownRenderer`：流式友好的降级 Markdown 渲染器。
+- `MarkdownRenderer`：支持段落、标题、列表、引用及代码块的 Markdown 渲染器。
 - `Composer`：多行输入，支持语音和附件事件扩展。
 
 消息列表使用 ArkUI `Repeat.virtualScroll()`，流式内容变化时跟随底部；用户向上滚动后暂停跟随，到达底部或切换会话后恢复。Markdown 使用稳定块标识，缓存已完成前缀，仅重新解析尾部；未闭合的大段落或代码块仍需重新解析。
@@ -38,4 +38,4 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 
 - `A2uiParser` / `A2uiValidator`：解析并校验声明式消息。
 - `A2uiSurfaceStore`：应用 Surface 增量操作。
-- `A2uiRendererController` / `A2uiSurfaceView`：安全渲染并回传动作。
+- `A2uiRendererController` / `A2uiSurfaceView`：渲染目录中的组件并回传动作。

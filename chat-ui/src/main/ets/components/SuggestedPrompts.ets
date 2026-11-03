@@ -1,7 +1,3 @@
-/**
- * 建议问题：空会话时展示的可点击问题卡片。
- */
-
 import { ChatTheme } from '../theme/ChatTheme';
 
 @ComponentV2

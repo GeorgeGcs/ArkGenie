@@ -1,8 +1,3 @@
-/**
- * ChatView：开箱即用的整页对话组件。
- * 用法：ChatView({ controller, theme? , suggestedPrompts? })
- */
-
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from './theme/ChatTheme';
 import { MessageList } from './components/MessageList';

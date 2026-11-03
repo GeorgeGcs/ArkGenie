@@ -1,10 +1,4 @@
-/**
- * A2UI 声明式消息解析与 schema 校验。
- *
- * 解析器只产生普通数据对象，绝不执行远端传入的代码。组件类型默认采用
- * 内置白名单；宿主可以传入自己的白名单与操作数量上限，再交给 genui
- * 的 ComponentCatalog 做最终渲染映射。
- */
+/** 解析声明式操作；组件类型与操作数量可由调用方限制。 */
 
 export enum A2uiOperationType {
   SURFACE_CREATE = 'surface.create',

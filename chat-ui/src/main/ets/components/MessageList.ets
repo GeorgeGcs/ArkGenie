@@ -1,10 +1,3 @@
-/**
- * 消息列表：List 渲染并自动跟随滚动到底部。
- *
- * 直接读取 ChatController 的消息数组，避免复制消息对象，也让流式更新
- * 继续由 ChatMessage 的 @Trace 字段驱动气泡刷新。
- */
-
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
 import { MessageBubble, MessageReference, ToolCallItem } from './MessageBubble';

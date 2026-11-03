@@ -1,4 +1,5 @@
-/** Incrementally parse appended Markdown; completed prefix blocks keep stable identities. */
+/** 追加文本时缓存已完成的 Markdown 块。 */
+
 export interface MarkdownBlock {
   id: string;
   offset: number;
@@ -23,7 +24,7 @@ export class StreamingMarkdownParser {
     }
     const tail = this.parse(normalized.substring(this.tailStart), this.tailStart);
     this.cached = this.committed.concat(tail);
-    // Keep the last block mutable: an unfinished paragraph/fence may grow next time.
+    // 最后一块可能是未结束的段落或代码围栏，下次继续解析。
     if (tail.length > 1) {
       this.committed = this.committed.concat(tail.slice(0, -1));
       this.tailStart = tail[tail.length - 1].offset;

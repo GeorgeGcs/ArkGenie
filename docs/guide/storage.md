@@ -39,7 +39,7 @@ async function createChat(context: common.Context): Promise<HostChat> {
 - `flush()` 失败会 reject，并保留脏数据；可检查 `hasPendingWrites`、`lastError` 或订阅 `onError` 后显式重试。初始化失败由 `open()` reject 交给宿主处理，不会自动覆盖损坏数据。
 - 强制杀进程可能来不及执行生命周期回调；刚收到且尚未提交的内容仍可能丢失。
 
-`entry` 示例已在 `DemoRuntime` 中实现初始化，在 `EntryAbility.onBackground/onDestroy` 中发起保存。页面仅获取已初始化的 Controller，没有增加存储操作控件。初始化失败时示例会明确输出错误，并让本次运行使用内存会话。
+`entry` 示例已在 `DemoRuntime` 中实现初始化，在 `EntryAbility.onBackground/onDestroy` 中发起保存。页面获取初始化后的 Controller。初始化失败时示例会明确输出错误，并让本次运行使用内存会话。
 
 ## 分块、恢复与使用边界
 

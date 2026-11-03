@@ -1,11 +1,3 @@
-/**
- * 会话管理与持久化抽象。
- *
- * core 不依赖具体的 Preferences 或关系型数据库。宿主应用可以实现
- * SessionStore，把快照写入自己的存储；InMemorySessionStore 作为默认实现，
- * 让 Demo 和无持久化场景开箱即用。
- */
-
 import { Attachment, ChatMessage, ChatMessageSnapshot } from '../model/ChatMessage';
 import { genId } from '../utils/Id';
 
@@ -30,7 +22,7 @@ export interface SessionValueStore {
   remove(key: string): void;
 }
 
-/** 基于宿主字符串存储的完整持久化实现。 */
+/** 将会话快照序列化到宿主的字符串存储。 */
 export class JsonSessionStore implements SessionStore {
   private storage: SessionValueStore;
   private key: string;
@@ -69,7 +61,7 @@ export class JsonSessionStore implements SessionStore {
     try {
       this.storage.set(this.key, JSON.stringify(items));
     } catch (e) {
-      // 非 JSON 元数据不应让对话主链路崩溃。
+      // 序列化或写入失败时保留原快照。
     }
   }
 
@@ -87,7 +79,7 @@ export class JsonSessionStore implements SessionStore {
   }
 }
 
-/** 最小可用存储实现；应用退出后数据不保留，适合 Demo 和测试。 */
+/** 仅在当前进程内保存会话快照。 */
 export class InMemorySessionStore implements SessionStore {
   private snapshots: ChatSessionSnapshot[] = [];
 
@@ -201,10 +193,7 @@ export class ChatSession {
   }
 }
 
-/**
- * 多会话生命周期管理器。所有写操作都会立即调用 SessionStore.save，
- * 因此宿主只需实现 SessionStore 即可获得持久化能力。
- */
+/** 管理会话；写操作同步调用 SessionStore。 */
 @ObservedV2
 export class SessionManager {
   @Trace sessions: ChatSession[] = [];
