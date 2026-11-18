@@ -19,6 +19,144 @@ function setup() {
   return { clock, controller, transport, requests, assistant: controller.messages[1], ChatController };
 }
 
+test('send reports acceptance and rejects busy, empty or disabled input', () => {
+  const { controller, requests } = setup();
+  assert.equal(controller.send('next'), false);
+  assert.equal(controller.sendWithAttachments('next', []), false);
+  assert.equal(requests.length, 1);
+  controller.stop();
+  assert.equal(controller.send('   '), false);
+  controller.inputEnabled = false;
+  assert.equal(controller.send('next'), false);
+  controller.inputEnabled = true;
+  assert.equal(controller.send('next'), true);
+  assert.equal(requests.length, 2);
+});
+
+for (const terminal of ['stop', 'complete', 'error']) {
+  test(`storage failure cannot prevent ${terminal} from settling the request`, () => {
+    const { clock, requests, assistant, controller } = setup();
+    const events = [];
+    controller.eventBus.onAny(event => events.push(event));
+    const store = controller.sessionManager.store;
+    const save = store.save.bind(store);
+    store.save = () => { throw new Error('disk full'); };
+    const callbacks = requests[0].callbacks;
+    callbacks.onChunk('A'); clock.tick(50); callbacks.onChunk('tail');
+    requests[0].onCancel = () => {
+      callbacks.onChunk('cancel-late'); callbacks.onComplete('wrong');
+    };
+    assert.doesNotThrow(() => {
+      if (terminal === 'stop') controller.stop();
+      else if (terminal === 'complete') callbacks.onComplete('Atail');
+      else callbacks.onError(new Error('network down'));
+    });
+    assert.equal(controller.isGenerating, false);
+    assert.equal(assistant.status, { stop: 'cancelled', complete: 'done', error: 'error' }[terminal]);
+    assert.equal(assistant.content, 'Atail');
+    if (terminal === 'stop') assert.equal(requests[0].cancelled, true);
+    assert.equal(clock.tasks.size, 0);
+    assert.equal(events.filter(event => event.type === 'storage.error').length, 1);
+    assert.match(events.find(event => event.type === 'storage.error').payload.message, /disk full/);
+    callbacks.onChunk('late'); callbacks.onComplete('wrong'); callbacks.onError(new Error('late'));
+    clock.tick(1000);
+    assert.equal(assistant.content, 'Atail');
+    store.save = save;
+    controller.persistCurrent();
+    assert.equal(store.load()[0].messages[1].content, 'Atail');
+    assert.equal(controller.send('next'), true);
+    callbacks.onComplete('stale');
+    assert.equal(controller.isGenerating, true);
+  });
+}
+
+test('cancel may synchronously switch sessions without losing the original persisted tail', () => {
+  const { controller, requests, assistant, clock } = setup();
+  const sessionId = controller.currentSessionId;
+  const events = [];
+  controller.eventBus.onAny(event => events.push(event));
+  requests[0].callbacks.onChunk('tail');
+  requests[0].onCancel = () => { controller.newSession(); };
+  controller.stop();
+  assert.notEqual(controller.currentSessionId, sessionId);
+  assert.equal(assistant.status, 'cancelled');
+  const saved = controller.sessionManager.store.load().find(session => session.id === sessionId);
+  assert.equal(saved.messages[1].content, 'tail');
+  assert.equal(saved.messages[1].status, 'cancelled');
+  assert.equal(events.find(event => event.type === 'message.cancelled').sessionId, sessionId);
+  assert.equal(clock.tasks.size, 0);
+});
+
+test('terminal events retain request session identity when listeners switch sessions', () => {
+  const { controller, requests, assistant } = setup();
+  const sessionId = controller.currentSessionId;
+  const events = [];
+  controller.eventBus.on('message.received', () => controller.newSession());
+  controller.eventBus.onAny(event => events.push(event));
+  requests[0].callbacks.onComplete('done');
+  assert.notEqual(controller.currentSessionId, sessionId);
+  for (const type of ['message.received', 'message.completed']) {
+    const event = events.find(event => event.type === type);
+    assert.equal(event.sessionId, sessionId);
+    assert.equal(event.messageId, assistant.id);
+  }
+});
+
+test('storage-error listener may start a new session without retargeting old completion', () => {
+  const { controller, requests, assistant } = setup();
+  const sessionId = controller.currentSessionId;
+  const store = controller.sessionManager.store;
+  const save = store.save.bind(store);
+  store.save = () => { throw new Error('unavailable'); };
+  const events = [];
+  controller.eventBus.onAny(event => events.push(event));
+  controller.eventBus.on('storage.error', () => {
+    store.save = save;
+    controller.newSession();
+    controller.send('new question');
+  });
+  requests[0].callbacks.onComplete('done');
+  assert.equal(controller.isGenerating, true);
+  assert.notEqual(controller.currentSessionId, sessionId);
+  assert.equal(controller.messages[0].content, 'new question');
+  const event = events.find(event => event.type === 'message.completed');
+  assert.equal(event.sessionId, sessionId);
+  assert.equal(event.messageId, assistant.id);
+  controller.stop();
+});
+
+test('initial save and error observer failures do not mask a synchronous transport failure', () => {
+  const { controller } = setup();
+  controller.stop();
+  controller.sessionManager.store.save = () => { throw new Error('disk full'); };
+  const events = [];
+  controller.eventBus.onAny(event => events.push(event));
+  controller.eventBus.on('storage.error', () => { throw new Error('observer failed'); });
+  let attempts = 0;
+  controller.setTransport({ send() { attempts++; throw new Error('transport failed'); } });
+  assert.equal(controller.send('next'), true);
+  assert.equal(attempts, 1);
+  assert.equal(controller.isGenerating, false);
+  assert.equal(controller.messages.at(-1).status, 'error');
+  assert.deepEqual(events.map(event => event.type), ['storage.error', 'message.sent', 'storage.error', 'error']);
+});
+
+test('scheduled storage errors are reported without stopping streaming', () => {
+  const { clock, requests, controller, assistant } = setup();
+  const errors = [];
+  controller.eventBus.on('storage.error', event => errors.push(event));
+  controller.sessionManager.store.save = () => { throw new Error('unavailable'); };
+  requests[0].callbacks.onChunk('A');
+  assert.doesNotThrow(() => clock.tick(550));
+  assert.equal(errors.length, 1);
+  assert.equal(controller.isGenerating, true);
+  requests[0].callbacks.onChunk('B');
+  assert.doesNotThrow(() => controller.stop());
+  assert.equal(assistant.content, 'AB');
+  assert.equal(requests[0].cancelled, true);
+  assert.equal(clock.tasks.size, 0);
+});
+
 test('each 50ms window appends more chunks, including Chinese and emoji', () => {
   const { clock, requests, assistant } = setup();
   for (const [i, chunk] of ['A', '你好', '😀', 'B'].entries()) {

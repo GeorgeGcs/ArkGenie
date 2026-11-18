@@ -47,6 +47,8 @@ export class PreferencesSessionStore implements SessionStore {
   private backend: preferences.Preferences;
   private memory: InMemorySessionStore = new InMemorySessionStore();
   private manifest: SnapshotManifest | null = null;
+  // 仅记录最后成功提交/恢复的标识，失败的提交不能推进删除判断基线。
+  private committedMessageIds: Map<string, Set<string>> = new Map<string, Set<string>>();
   private revision: number = 0;
   private savedRevision: number = 0;
   private timer: number | null = null;
@@ -140,6 +142,8 @@ export class PreferencesSessionStore implements SessionStore {
     while (this.hasPendingWrites) {
       const writingRevision = this.revision;
       const state: StoredSessions = { version: 1, sessions: this.memory.load() };
+      const nextMessageIds = this.collectMessageIds(state.sessions);
+      const canRestorePrevious = this.canRestorePrevious(nextMessageIds);
       const text = JSON.stringify(state);
       const chunks = this.splitChunks(text);
       const count = chunks.length;
@@ -157,8 +161,8 @@ export class PreferencesSessionStore implements SessionStore {
       await this.backend.flush();
       const next: SnapshotManifest = {
         version: 1, active: slot,
-        // 清空后的备份不能指向旧会话，避免损坏恢复时复活已删除数据。
-        previous: this.manifest === null || state.sessions.length === 0 ? undefined : this.manifest.active
+        // 会话/消息移除后不能回退到删除前；只随新清单一起生效，不提前破坏旧提交。
+        previous: this.manifest === null || !canRestorePrevious ? undefined : this.manifest.active
       };
       const previousRaw = this.backend.getSync(MANIFEST_KEY, '');
       try {
@@ -170,6 +174,7 @@ export class PreferencesSessionStore implements SessionStore {
         throw e as Error;
       }
       this.manifest = next;
+      this.committedMessageIds = nextMessageIds;
       this.savedRevision = writingRevision;
       this.lastError = null;
     }
@@ -199,6 +204,7 @@ export class PreferencesSessionStore implements SessionStore {
       this.manifest = { version: 1, active: manifest.previous };
       this.report('restore', 'Active session snapshot is damaged; restored the previous snapshot');
     }
+    this.committedMessageIds = this.collectMessageIds(state.sessions);
     for (const session of state.sessions) {
       // 进程退出前的请求不能恢复为正在生成，保留已收到的内容并允许重试。
       for (const message of session.messages) {
@@ -208,6 +214,36 @@ export class PreferencesSessionStore implements SessionStore {
       }
       this.memory.save(session);
     }
+  }
+
+  private collectMessageIds(sessions: ChatSessionSnapshot[]): Map<string, Set<string>> {
+    const result = new Map<string, Set<string>>();
+    for (const session of sessions) {
+      const ids = new Set<string>();
+      for (const message of session.messages) {
+        ids.add(message.id);
+      }
+      result.set(session.id, ids);
+    }
+    return result;
+  }
+
+  private canRestorePrevious(next: Map<string, Set<string>>): boolean {
+    for (const sessionId of this.committedMessageIds.keys()) {
+      const nextIds = next.get(sessionId);
+      const previousIds = this.committedMessageIds.get(sessionId);
+      if (nextIds === undefined) {
+        return false;
+      }
+      if (previousIds !== undefined) {
+        for (const messageId of previousIds) {
+          if (!nextIds.has(messageId)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
   }
 
   private readSlot(slot: SnapshotSlot): StoredSessions {

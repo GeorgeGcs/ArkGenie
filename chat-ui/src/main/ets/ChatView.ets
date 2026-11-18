@@ -71,8 +71,8 @@ export struct ChatView {
         theme: this.theme,
         enableVoice: this.enableVoice,
         enableAttachment: this.enableAttachment,
-        onSend: (text: string) => {
-          this.controller.send(text);
+        trySend: (text: string): boolean => {
+          return this.controller.send(text);
         },
         onStop: () => {
           this.controller.stop();

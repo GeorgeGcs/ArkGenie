@@ -6,7 +6,8 @@ import {
   A2uiSurface,
   A2uiSurfaceStore,
   ComponentCatalog,
-  A2uiParser
+  A2uiParser,
+  A2uiRenderGuard
 } from './model/A2uiMessage';
 
 /** 应用 Surface 操作，并将交互事件交给宿主。 */
@@ -95,12 +96,19 @@ export struct A2uiSurfaceView {
   @Builder
   renderRoot(id: string): void {
     if (this.nodeAt(id) !== undefined && this.currentSurface() !== undefined) {
-      this.renderNode(this.nodeAt(id) as A2uiComponentNode, this.currentSurface() as A2uiSurface);
+      this.renderNode(this.nodeAt(id) as A2uiComponentNode, this.currentSurface() as A2uiSurface, []);
     }
   }
 
   @Builder
-  renderNode(node: A2uiComponentNode, surface: A2uiSurface): void {
+  renderNode(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
+    if (A2uiRenderGuard.canEnter(node.id, path)) {
+      this.renderNodeContent(node, surface, path.concat(node.id));
+    }
+  }
+
+  @Builder
+  renderNodeContent(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
     if (node.type === 'text' || node.type === 'markdown') {
       Text(this.textProp(node, 'text', this.textProp(node, 'content', '')))
         .fontSize(this.numberProp(node, 'fontSize', 15))
@@ -113,12 +121,12 @@ export struct A2uiSurfaceView {
         .onClick(() => this.emitPress(node))
     } else if (node.type === 'buttonGroup') {
       Row({ space: this.numberProp(node, 'gap', 8) }) {
-        this.renderChildren(node, surface)
+        this.renderChildren(node, surface, path)
       }
       .width('100%')
     } else if (node.type === 'row') {
       Row({ space: this.numberProp(node, 'gap', 8) }) {
-        this.renderChildren(node, surface)
+        this.renderChildren(node, surface, path)
       }
       .width('100%')
     } else if (node.type === 'column' || node.type === 'card' || node.type === 'confirm') {
@@ -132,18 +140,20 @@ export struct A2uiSurfaceView {
               .fontSize(13).fontColor('#69727D')
           }
         }
-        this.renderChildren(node, surface)
+        this.renderChildren(node, surface, path)
         if (node.type === 'confirm') {
           Row({ space: 8 }) {
             Button(this.textProp(node, 'cancelText', '取消'))
                .onClick(() => this.controller.emitAction({
                 type: A2uiActionType.REJECT,
+                surfaceId: this.surfaceId,
                 componentId: node.id,
                 name: 'cancel'
               }))
             Button(this.textProp(node, 'confirmText', '确认'))
                .onClick(() => this.controller.emitAction({
                 type: A2uiActionType.CONFIRM,
+                surfaceId: this.surfaceId,
                 componentId: node.id,
                 name: 'confirm'
               }))
@@ -162,6 +172,7 @@ export struct A2uiSurfaceView {
         .width('100%')
         .onChange((value: string) => this.controller.emitAction({
           type: A2uiActionType.CHANGE,
+          surfaceId: this.surfaceId,
           componentId: node.id,
           value: value
         }))
@@ -200,6 +211,7 @@ export struct A2uiSurfaceView {
         .padding(10)
          .onClick(() => this.controller.emitAction({
           type: A2uiActionType.CHANGE,
+          surfaceId: this.surfaceId,
           componentId: node.id,
           name: 'date'
         }))
@@ -211,10 +223,10 @@ export struct A2uiSurfaceView {
   }
 
   @Builder
-  renderChildren(node: A2uiComponentNode, surface: A2uiSurface): void {
+  renderChildren(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
     ForEach(node.children, (childId: string) => {
       if (surface.components.get(childId) !== undefined) {
-        this.renderNode(surface.components.get(childId) as A2uiComponentNode, surface);
+        this.renderNode(surface.components.get(childId) as A2uiComponentNode, surface, path);
       }
     }, (childId: string) => childId)
   }
@@ -222,6 +234,7 @@ export struct A2uiSurfaceView {
   private emitPress(node: A2uiComponentNode): void {
     this.controller.emitAction({
       type: A2uiActionType.PRESS,
+      surfaceId: this.surfaceId,
       componentId: node.id,
       name: this.textProp(node, 'action', node.id)
     });

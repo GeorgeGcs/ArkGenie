@@ -1,4 +1,4 @@
-// TypeScript checks for core logic only. This does not replace ArkTS/DevEco compilation.
+// TypeScript checks for non-UI logic. This does not replace ArkTS/DevEco compilation.
 const fs = require('node:fs');
 const path = require('node:path');
 const { getTypeScript } = require('./helpers/ets-loader.cjs');
@@ -42,7 +42,9 @@ host.getSourceFile = (file, languageVersion) => {
   return source === undefined ? undefined : ts.createSourceFile(file, source, languageVersion, true);
 };
 const entries = ['core/src/main/ets/ChatController.ts',
-  'core/src/main/ets/session/PreferencesSessionStore.ts'].map(file => path.join(root, file));
+  'core/src/main/ets/session/PreferencesSessionStore.ts',
+  'genui/src/main/ets/model/A2uiMessage.ts',
+  'chat-ui/src/main/ets/components/ComposerSubmission.ts'].map(file => path.join(root, file));
 const program = ts.createProgram([...entries, definitions], options, host);
 const diagnostics = ts.getPreEmitDiagnostics(program);
 if (diagnostics.length) {

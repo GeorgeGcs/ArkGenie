@@ -8,6 +8,8 @@ export enum ChatEventType {
   MESSAGE_CANCELLED = 'message.cancelled',
   MESSAGE_RETRY = 'message.retry',
   TOOL_CALL = 'tool.call',
+  /** 同步 SessionStore 写入失败；不代表模型请求失败。 */
+  STORAGE_ERROR = 'storage.error',
   ERROR = 'error'
 }
 export interface ChatEvent {

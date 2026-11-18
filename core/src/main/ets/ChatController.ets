@@ -120,15 +120,16 @@ export class ChatController {
     return true;
   }
 
-  send(text: string): void {
-    this.sendWithAttachments(text, []);
+  /** 返回是否接收消息；传输失败由消息状态和事件报告。 */
+  send(text: string): boolean {
+    return this.sendWithAttachments(text, []);
   }
 
   /** 发送文本及附件元数据，不读取或上传附件内容。 */
-  sendWithAttachments(text: string, attachments: Attachment[]): void {
+  sendWithAttachments(text: string, attachments: Attachment[]): boolean {
     const trimmed = text.trim();
-    if (trimmed.length === 0 || this.isGenerating) {
-      return;
+    if (trimmed.length === 0 || this.isGenerating || !this.inputEnabled) {
+      return false;
     }
     const userMsg = new ChatMessage(genId('u'), MessageRole.USER, trimmed);
     userMsg.status = MessageStatus.DONE;
@@ -146,6 +147,7 @@ export class ChatController {
     this.events.emit(ChatEventType.MESSAGE_SENT, this.sessionId, userMsg.id, sentPayload);
 
     this.requestStream(assistantMsg);
+    return true;
   }
 
   /** 停止当前生成。回调失效先于 cancel，避免同步/迟到回调改写状态。 */
@@ -154,28 +156,32 @@ export class ChatController {
       return;
     }
     const requestId = this.activeRequestId;
-    this.cancelFlush();
+    const sessionId = this.sessionId;
+    const messages = this.messages;
     const target = this.findById(this.activeTargetId);
     if (target && requestId !== 0) {
       this.flushFor(target, requestId);
       target.status = MessageStatus.CANCELLED;
-      this.persistMessages();
-      this.events.emit(ChatEventType.MESSAGE_CANCELLED, this.sessionId, target.id);
     }
-    // 先使回调失效，再调用 transport.cancel。
-    this.activeRequestId = 0;
-    this.activeTargetId = '';
+    // 在调用外部 Transport、SessionStore 或事件监听器前完成状态终结。
     const task = this.currentTask;
-    this.currentTask = null;
-    this.pendingDelta = '';
-    this.pendingTargetId = '';
-    this.isGenerating = false;
-    if (task) {
-      try {
-        task.cancel();
-      } catch (e) {
-        // 状态已取消，忽略传输层清理异常。
+    this.finishRequest(requestId);
+    try {
+      if (target && requestId !== 0) {
+        this.persistMessages(sessionId, messages);
       }
+    } finally {
+      // 存储和监听器均不得阻止取消；cancel 同步切换会话也不会漏存旧消息。
+      if (task) {
+        try {
+          task.cancel();
+        } catch (e) {
+          // 状态已取消，忽略传输层清理异常。
+        }
+      }
+    }
+    if (target && requestId !== 0) {
+      this.events.emit(ChatEventType.MESSAGE_CANCELLED, sessionId, target.id);
     }
   }
 
@@ -315,6 +321,8 @@ export class ChatController {
   }
 
   private requestStream(target: ChatMessage): void {
+    const sessionId = this.sessionId;
+    const messages = this.messages;
     this.cancelFlush();
     const requestId = ++this.requestSequence;
     this.activeRequestId = requestId;
@@ -334,7 +342,7 @@ export class ChatController {
         }
         this.pendingDelta += delta;
         const chunkPayload: MessageChunkPayload = { delta };
-        this.events.emit(ChatEventType.MESSAGE_CHUNK, this.sessionId, target.id, chunkPayload);
+        this.events.emit(ChatEventType.MESSAGE_CHUNK, sessionId, target.id, chunkPayload);
         this.scheduleFlush(target, requestId);
       },
       onComplete: (fullText: string): void => {
@@ -346,11 +354,11 @@ export class ChatController {
         this.contentRevision += 1;
         target.status = MessageStatus.DONE;
         target.errorText = '';
-        this.persistMessages();
-        const receivedPayload: MessageReceivedPayload = { content: fullText };
-        this.events.emit(ChatEventType.MESSAGE_RECEIVED, this.sessionId, target.id, receivedPayload);
-        this.events.emit(ChatEventType.MESSAGE_COMPLETED, this.sessionId, target.id);
         this.finishRequest(requestId);
+        this.persistMessages(sessionId, messages);
+        const receivedPayload: MessageReceivedPayload = { content: fullText };
+        this.events.emit(ChatEventType.MESSAGE_RECEIVED, sessionId, target.id, receivedPayload);
+        this.events.emit(ChatEventType.MESSAGE_COMPLETED, sessionId, target.id);
       },
       onError: (err: Error): void => {
         if (!this.isActive(requestId, target.id)) {
@@ -359,10 +367,10 @@ export class ChatController {
         this.flushFor(target, requestId);
         target.status = MessageStatus.ERROR;
         target.errorText = err.message;
-        this.persistMessages();
-        const errorPayload: ErrorPayload = { message: err.message };
-        this.events.emit(ChatEventType.ERROR, this.sessionId, target.id, errorPayload);
         this.finishRequest(requestId);
+        this.persistMessages(sessionId, messages);
+        const errorPayload: ErrorPayload = { message: err.message };
+        this.events.emit(ChatEventType.ERROR, sessionId, target.id, errorPayload);
       },
       onToolCall: (tool: ToolCall): void => {
         if (!this.isActive(requestId, target.id)) {
@@ -375,7 +383,7 @@ export class ChatController {
           status: tool.status,
           result: tool.result
         };
-        this.events.emit(ChatEventType.TOOL_CALL, this.sessionId, target.id, toolPayload);
+        this.events.emit(ChatEventType.TOOL_CALL, sessionId, target.id, toolPayload);
       }
     };
 
@@ -449,12 +457,18 @@ export class ChatController {
     }
   }
 
-  private persistMessages(): void {
+  private persistMessages(sessionId: string = this.sessionId, messages: ChatMessage[] = this.messages): void {
     if (this.persistTimer !== null) {
       clearTimeout(this.persistTimer);
       this.persistTimer = null;
     }
-    this.sessions.replaceMessages(this.sessionId, this.messages);
+    try {
+      this.sessions.replaceMessages(sessionId, messages);
+    } catch (e) {
+      // 自定义同步存储失败不能阻断请求清理或定时器；内存消息保留供显式重试。
+      const payload: ErrorPayload = { message: `Session persistence failed: ${e}` };
+      this.events.emit(ChatEventType.STORAGE_ERROR, sessionId, '', payload);
+    }
   }
 
   private schedulePersist(): void {

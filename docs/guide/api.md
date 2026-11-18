@@ -8,6 +8,12 @@
 - `PreferencesSessionStore`：HarmonyOS Preferences 适配，支持合并写入、显式 `flush()`、分块快照及失败重试。参见 [持久化指南](./storage.md)。
 - `ChatEventBus`：发送、增量、完成、取消、错误和工具调用事件。
 
+### 发送接收结果与存储错误
+
+`send(text)` / `sendWithAttachments(text, attachments)` 返回 `boolean`：空白输入、正在生成或 `inputEnabled=false` 时返回 `false`，不接收消息；返回 `true` 表示已接收，不代表网络请求成功。原有不使用返回值的调用方式保持兼容。
+
+Controller 内部同步 `SessionStore.save()` 失败通过 `ChatEventType.STORAGE_ERROR`（`storage.error`）上报，payload 的 `message` 包含错误信息；它不改变模型回复状态，也不会阻断停止/完成/错误清理。内存消息保留，宿主修复存储后可调用 `controller.persistCurrent()` 重试。此接口同样通过事件报告同步存储错误，不向调用者重抛。Preferences 异步落盘错误仍通过该适配器的 `onError` 与 `flush()` 报告。
+
 ### 上下文和历史重试
 
 默认发送最近 20 轮、历史正文约 32000 字符的上下文，可通过以下接口调整：
@@ -31,6 +37,8 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 - `ChatView`：整页对话组件。
 - `MarkdownRenderer`：支持段落、标题、列表、引用及代码块的 Markdown 渲染器。
 - `Composer`：多行输入，支持语音和附件事件扩展。
+
+`Composer` 的键盘与按钮提交共用生成中保护，忙碌时保留草稿。`ChatView` 使用 Controller 的接收结果，只在消息被接收后清空输入，即使界面的忙碌状态更新尚未生效也不会丢稿。直接使用 `Composer` 的宿主可提供 `trySend: (text: string) => boolean`；该接口替代 `onSend`，返回 `false` 保留草稿。未提供 `trySend` 时继续使用旧 `onSend`，其正常返回视为接收成功，同步抛错不会清空输入。
 
 消息列表使用 ArkUI `Repeat.virtualScroll()`，流式内容变化时跟随底部；用户向上滚动后暂停跟随，到达底部或切换会话后恢复。Markdown 使用稳定块标识，缓存已完成前缀，仅重新解析尾部；未闭合的大段落或代码块仍需重新解析。
 

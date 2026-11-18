@@ -53,6 +53,7 @@ export interface A2uiComponentNode {
 }
 
 export interface A2uiAction {
+  surfaceId: string;
   type: A2uiActionType | string;
   componentId: string;
   name?: string;
@@ -79,6 +80,21 @@ export interface A2uiSurface {
 export interface A2uiValidationResult {
   valid: boolean;
   errors: string[];
+}
+
+/** 根节点计为第 1 层；限制适用于整个 Surface，包括不可达的组件。 */
+export class A2uiGraphLimits {
+  static readonly MAX_DEPTH: number = 64;
+  static readonly MAX_COMPONENTS: number = 1024;
+  static readonly MAX_CHILDREN: number = 128;
+  static readonly MAX_RENDER_NODES: number = 4096;
+}
+
+/** 渲染器的第二道防线：path 只包含当前分支的祖先，不禁止 DAG 共享子节点。 */
+export class A2uiRenderGuard {
+  static canEnter(componentId: string, path: string[]): boolean {
+    return path.length < A2uiGraphLimits.MAX_DEPTH && path.indexOf(componentId) < 0;
+  }
 }
 
 export class A2uiComponentBuilder {
@@ -239,6 +255,79 @@ export class A2uiValidator {
     return { valid: errors.length === 0, errors };
   }
 
+  /** 在候选图上做拓扑排序，避免校验本身递归溢出，并覆盖无根的孤立环。 */
+  static validateGraph(components: Map<string, A2uiComponentNode>): A2uiValidationResult {
+    if (components.size > A2uiGraphLimits.MAX_COMPONENTS) {
+      return { valid: false, errors: [`surface exceeds maximum component count ${A2uiGraphLimits.MAX_COMPONENTS}`] };
+    }
+    const incoming: Map<string, number> = new Map();
+    const depths: Map<string, number> = new Map();
+    const paths: Map<string, number> = new Map();
+    for (const id of components.keys()) {
+      incoming.set(id, 0);
+      depths.set(id, 1);
+      paths.set(id, 0);
+    }
+    for (const node of components.values()) {
+      const errors: string[] = [];
+      A2uiValidator.validateChildren(node, errors);
+      if (errors.length > 0) {
+        return { valid: false, errors };
+      }
+      for (const childId of node.children) {
+        // 尚未到达的组件允许前向引用；补齐时重新校验整个候选图。
+        if (components.has(childId)) {
+          incoming.set(childId, (incoming.get(childId) ?? 0) + 1);
+        }
+      }
+    }
+    const ready: string[] = [];
+    for (const id of components.keys()) {
+      if (incoming.get(id) === 0) {
+        ready.push(id);
+        paths.set(id, 1);
+      }
+    }
+    let cursor: number = 0;
+    let maxDepth: number = 0;
+    let renderNodes: number = 0;
+    while (cursor < ready.length) {
+      const id = ready[cursor++];
+      const pathCount = paths.get(id) ?? 0;
+      renderNodes += pathCount;
+      if (renderNodes > A2uiGraphLimits.MAX_RENDER_NODES) {
+        return { valid: false, errors: [`component graph exceeds maximum render node count ${A2uiGraphLimits.MAX_RENDER_NODES}`] };
+      }
+      const depth = depths.get(id) ?? 1;
+      maxDepth = Math.max(maxDepth, depth);
+      const node = components.get(id);
+      if (node === undefined) {
+        continue;
+      }
+      for (const childId of node.children) {
+        if (!components.has(childId)) {
+          continue;
+        }
+        // 共享节点会沿每条根路径重复渲染；饱和计数防止小型 DAG 指数展开。
+        paths.set(childId, Math.min(A2uiGraphLimits.MAX_RENDER_NODES + 1,
+          (paths.get(childId) ?? 0) + pathCount));
+        depths.set(childId, Math.max(depths.get(childId) ?? 1, depth + 1));
+        const remaining = (incoming.get(childId) ?? 0) - 1;
+        incoming.set(childId, remaining);
+        if (remaining === 0) {
+          ready.push(childId);
+        }
+      }
+    }
+    if (cursor !== components.size) {
+      return { valid: false, errors: ['component graph contains a cycle'] };
+    }
+    if (maxDepth > A2uiGraphLimits.MAX_DEPTH) {
+      return { valid: false, errors: [`component graph exceeds maximum depth ${A2uiGraphLimits.MAX_DEPTH}`] };
+    }
+    return { valid: true, errors: [] };
+  }
+
   private static validateComponent(component: A2uiComponentNode, catalog: ComponentCatalog, errors: string[]): void {
     if (component.id.trim().length === 0) {
       errors.push('component id is required');
@@ -255,10 +344,23 @@ export class A2uiValidator {
         }
       }
     }
+    A2uiValidator.validateChildren(component, errors);
+  }
+
+  private static validateChildren(component: A2uiComponentNode, errors: string[]): void {
+    if (component.children.length > A2uiGraphLimits.MAX_CHILDREN) {
+      errors.push(`component ${component.id} exceeds maximum child count ${A2uiGraphLimits.MAX_CHILDREN}`);
+      return;
+    }
+    const childIds: Set<string> = new Set();
     for (const child of component.children) {
       if (child.trim().length === 0) {
         errors.push(`component ${component.id} contains an empty child id`);
       }
+      if (childIds.has(child)) {
+        errors.push(`component ${component.id} contains duplicate child id ${child}`);
+      }
+      childIds.add(child);
     }
   }
 }
@@ -290,18 +392,28 @@ export class A2uiSurfaceStore {
       this.surfaces.delete(message.surfaceId);
       return validation;
     }
-    const surface = this.surfaces.get(message.surfaceId) ?? {
+    const surface: A2uiSurface = this.surfaces.get(message.surfaceId) ?? {
       id: message.surfaceId,
       rootIds: [],
-      components: new Map(),
+      components: new Map<string, A2uiComponentNode>(),
       data: {}
     };
-    this.surfaces.set(message.surfaceId, surface);
+    // 先构造候选图；拒绝操作不能改变已有 components、rootIds 或创建空 Surface。
+    const components: Map<string, A2uiComponentNode> = new Map();
+    for (const node of surface.components.values()) {
+      components.set(node.id, node);
+    }
     if (message.op === A2uiOp.UPSERT_COMPONENT && message.component) {
-      surface.components.set(message.component.id, message.component);
-      this.recomputeRoots(surface);
+      components.set(message.component.id, message.component);
     } else if (message.op === A2uiOp.REMOVE_COMPONENT && message.componentId) {
-      surface.components.delete(message.componentId);
+      components.delete(message.componentId);
+    }
+    const graphValidation = A2uiValidator.validateGraph(components);
+    if (!graphValidation.valid) {
+      return graphValidation;
+    }
+    if (message.op === A2uiOp.UPSERT_COMPONENT || message.op === A2uiOp.REMOVE_COMPONENT) {
+      surface.components = components;
       this.recomputeRoots(surface);
     } else if (message.op === A2uiOp.UPDATE_DATA && message.data) {
       const data: Record<string, Object> = surface.data;
@@ -309,6 +421,7 @@ export class A2uiSurfaceStore {
         data[key] = message.data[key];
       }
     }
+    this.surfaces.set(message.surfaceId, surface);
     return validation;
   }
 
@@ -334,17 +447,15 @@ export class A2uiSurfaceStore {
   }
 
   private recomputeRoots(surface: A2uiSurface): void {
-    const childIds: string[] = [];
+    const childIds: Set<string> = new Set();
     for (const component of surface.components.values()) {
       for (const childId of component.children) {
-        if (childIds.indexOf(childId) < 0) {
-          childIds.push(childId);
-        }
+        childIds.add(childId);
       }
     }
     surface.rootIds = [];
     for (const id of surface.components.keys()) {
-      if (childIds.indexOf(id) < 0) {
+      if (!childIds.has(id)) {
         surface.rootIds.push(id);
       }
     }

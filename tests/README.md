@@ -16,6 +16,8 @@ npm run check:core
 
 同时覆盖历史重试的上下文边界、整轮上下文裁剪、UI 与快照的独立节流、SSE 旧连接隔离、UTF-8 分包、心跳超时、HTTP 重试分类、取消及同步异常资源清理、并行工具参数聚合，以及 Markdown 每字符增量解析与完整解析的一致性。网络和解码 API 使用主机替身，不连接真实服务。
 
-`check:core` 对 Controller、Preferences 适配器及依赖做 TypeScript strict 检查，平台声明只保留使用到的 SDK 签名。
+另覆盖部分删除后的恢复屏障、删除提交两阶段失败/重试、同步 SessionStore 异常下停止/完成/错误清理、草稿忙碌/拒收保护，以及 GenUI 图环/深度/规模校验和 Surface 动作来源。Composer/渲染器的 DSL 接线采用源契约检查，纯逻辑运行真实 ETS 转译代码；这些断言不代表输入法或 ArkUI 渲染已在设备上验收。
+
+`check:core` 对 Controller、Preferences 适配器、GenUI 模型和 Composer 提交纯逻辑及依赖做 TypeScript strict 检查，平台声明只保留使用到的 SDK 签名。
 
 这些检查不验证 ArkUI 响应式行为、ArkTS 严格语法兼容性、真实 Preferences 文件系统或设备生命周期。ArkTS 编译由 DevEco 构建检查，设备行为需在目标设备上测试。

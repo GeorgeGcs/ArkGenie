@@ -172,6 +172,126 @@ test('a damaged cleared snapshot cannot fall back to previously deleted history'
   await assert.rejects(PreferencesSessionStore.open({}));
 });
 
+test('a committed partial removal cannot resurrect deleted sessions after active corruption', async () => {
+  const { PreferencesSessionStore, files } = setup();
+  const original = await PreferencesSessionStore.open({});
+  original.save(snapshot('deleted', 's1')); original.save(snapshot('retained', 's2'));
+  await original.flush();
+  // Reopening must initialize the comparison baseline from the committed snapshot.
+  const store = await PreferencesSessionStore.open({});
+  store.remove('s1'); await store.flush();
+  assert.deepEqual((await PreferencesSessionStore.open({})).load(), [snapshot('retained', 's2')]);
+  const disk = files.get('arkgenie_sessions');
+  const manifest = JSON.parse(disk.get(MANIFEST_KEY));
+  assert.equal(manifest.previous, undefined);
+  disk.set(`arkgenie.sessions.${manifest.active.bank}.0`, 'damaged');
+  await assert.rejects(PreferencesSessionStore.open({}));
+});
+
+for (const change of ['clear messages', 'remove one message', 'replace message ID', 'replace session ID']) {
+  test(`destructive save disables old backup: ${change}`, async () => {
+    const { PreferencesSessionStore, files } = setup();
+    const store = await PreferencesSessionStore.open({});
+    const original = snapshot('first');
+    original.messages.push({ ...snapshot('second').messages[0], id: 'm2' });
+    store.save(original); await store.flush();
+    const changed = store.load()[0];
+    if (change === 'clear messages') changed.messages = [];
+    if (change === 'remove one message') changed.messages.pop();
+    if (change === 'replace message ID') changed.messages[1].id = 'replacement';
+    if (change === 'replace session ID') { store.remove(changed.id); changed.id = 'replacement'; }
+    store.save(changed); await store.flush();
+    assert.deepEqual((await PreferencesSessionStore.open({})).load(), [changed]);
+    const disk = files.get('arkgenie_sessions');
+    const manifest = JSON.parse(disk.get(MANIFEST_KEY));
+    assert.equal(manifest.previous, undefined);
+    disk.set(`arkgenie.sessions.${manifest.active.bank}.0`, 'damaged');
+    await assert.rejects(PreferencesSessionStore.open({}));
+  });
+}
+
+for (const change of ['remove session', 'clear messages']) {
+  for (const phase of ['chunks', 'manifest']) {
+    test(`failed ${phase} flush preserves committed history and retries deletion: ${change}`, async () => {
+      const { PreferencesSessionStore, files, backends } = setup();
+      const store = await PreferencesSessionStore.open({});
+      store.save(snapshot('deleted', 's1')); store.save(snapshot('retained', 's2'));
+      await store.flush();
+      store.save(snapshot('updated', 's2')); await store.flush();
+      const committed = store.load();
+      const oldManifest = files.get('arkgenie_sessions').get(MANIFEST_KEY);
+      if (change === 'remove session') store.remove('s1');
+      else { const cleared = store.load()[0]; cleared.messages = []; store.save(cleared); }
+      const desired = store.load();
+      const backend = backends[0];
+      backend.failOnFlush = backend.flushCalls + (phase === 'chunks' ? 1 : 2);
+      await assert.rejects(store.flush(), /disk unavailable/);
+      assert.equal(store.hasPendingWrites, true);
+      assert.equal(store.lastError.operation, 'flush');
+      assert.deepEqual(store.load(), desired);
+      assert.equal(files.get('arkgenie_sessions').get(MANIFEST_KEY), oldManifest);
+      assert.equal(backend.getSync(MANIFEST_KEY, ''), oldManifest);
+      assert.deepEqual((await PreferencesSessionStore.open({})).load(), committed);
+      await store.flush();
+      assert.equal(store.hasPendingWrites, false);
+      assert.equal(store.lastError, null);
+      assert.deepEqual((await PreferencesSessionStore.open({})).load(), desired);
+      const disk = files.get('arkgenie_sessions');
+      const manifest = JSON.parse(disk.get(MANIFEST_KEY));
+      assert.equal(manifest.previous, undefined, 'retry must still compare against the committed IDs');
+      disk.set(`arkgenie.sessions.${manifest.active.bank}.0`, 'damaged');
+      await assert.rejects(PreferencesSessionStore.open({}));
+    });
+  }
+}
+
+test('a later additive commit restores fallback only to post-deletion history', async () => {
+  const { PreferencesSessionStore, files } = setup();
+  const store = await PreferencesSessionStore.open({});
+  store.save(snapshot('deleted', 's1')); store.save(snapshot('retained', 's2')); await store.flush();
+  store.remove('s1'); await store.flush();
+  const postDeletion = store.load();
+  const extended = snapshot('updated', 's2');
+  extended.messages.push({ ...snapshot('additional').messages[0], id: 'm2' });
+  store.save(extended); store.save(snapshot('new session', 's3')); await store.flush();
+  const disk = files.get('arkgenie_sessions');
+  const manifest = JSON.parse(disk.get(MANIFEST_KEY));
+  assert.ok(manifest.previous);
+  assert.notEqual(manifest.previous.bank, manifest.active.bank);
+  disk.set(`arkgenie.sessions.${manifest.active.bank}.0`, 'damaged');
+  const restored = await PreferencesSessionStore.open({});
+  assert.deepEqual(restored.load(), postDeletion);
+  assert.equal(restored.lastError.operation, 'restore');
+  // The fallback snapshot, not the broken active bank, becomes the deletion baseline.
+  const cleared = restored.load()[0]; cleared.messages = []; restored.save(cleared);
+  await restored.flush();
+  const repairedDisk = files.get('arkgenie_sessions');
+  const repairedManifest = JSON.parse(repairedDisk.get(MANIFEST_KEY));
+  assert.equal(repairedManifest.previous, undefined);
+  repairedDisk.set(`arkgenie.sessions.${repairedManifest.active.bank}.0`, 'damaged');
+  await assert.rejects(PreferencesSessionStore.open({}));
+});
+
+test('removal during an in-flight commit uses that commit as its deletion baseline', async () => {
+  const { PreferencesSessionStore, files, backends } = setup();
+  const store = await PreferencesSessionStore.open({});
+  store.save(snapshot('deleted', 's1')); store.save(snapshot('retained', 's2'));
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  backends[0].beforeFlush = () => gate;
+  const pending = store.flush();
+  store.remove('s1');
+  release(); await pending;
+  assert.equal(backends[0].flushCalls, 4);
+  assert.equal(store.hasPendingWrites, false);
+  assert.deepEqual((await PreferencesSessionStore.open({})).load(), [snapshot('retained', 's2')]);
+  const disk = files.get('arkgenie_sessions');
+  const manifest = JSON.parse(disk.get(MANIFEST_KEY));
+  assert.equal(manifest.previous, undefined);
+  disk.set(`arkgenie.sessions.${manifest.active.bank}.0`, 'damaged');
+  await assert.rejects(PreferencesSessionStore.open({}));
+});
+
 test('reopened unfinished messages become cancelled and retain partial text', async () => {
   const { PreferencesSessionStore } = setup();
   const store = await PreferencesSessionStore.open({});

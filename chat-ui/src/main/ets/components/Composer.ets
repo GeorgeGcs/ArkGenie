@@ -1,6 +1,7 @@
 /** 语音和附件按钮默认隐藏，由宿主提供对应事件处理。 */
 
 import { ChatTheme } from '../theme/ChatTheme';
+import { submitComposerDraft } from './ComposerSubmission';
 
 @ComponentV2
 export struct Composer {
@@ -10,6 +11,8 @@ export struct Composer {
   @Param enableVoice: boolean = false;
   @Param enableAttachment: boolean = false;
   @Param submitOnEnter: boolean = true;
+  /** 可选的接收确认接口；提供时替代旧 onSend，返回 false 保留草稿。 */
+  @Param trySend: ((text: string) => boolean) | undefined = undefined;
   @Event onSend: (text: string) => void = () => {
   };
   @Event onStop: () => void = () => {
@@ -83,11 +86,14 @@ export struct Composer {
   }
 
   private handleSend(): void {
-    const text = this.inputText.trim();
-    if (text.length === 0) {
-      return;
-    }
-    this.inputText = '';
-    this.onSend(text);
+    this.inputText = submitComposerDraft(this.inputText, this.isGenerating, (text: string): boolean => {
+      const send = this.trySend;
+      if (send !== undefined) {
+        return send(text);
+      }
+      // 保持直接使用 Composer 的旧事件接口兼容；同步异常时也不会清空草稿。
+      this.onSend(text);
+      return true;
+    });
   }
 }

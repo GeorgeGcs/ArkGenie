@@ -53,7 +53,7 @@ export struct GenUiDemo {
       this.controller.apply(message);
     }
     this.controller.setActionListener((action) => {
-      console.info(`ArkGenie A2UI action: ${action.type}/${action.name ?? ''}`);
+      console.info(`ArkGenie A2UI action: ${action.surfaceId}/${action.componentId}/${action.type}/${action.name ?? ''}`);
     });
   }
 

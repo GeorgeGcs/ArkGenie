@@ -8,6 +8,7 @@ export {
   A2uiMessage,
   A2uiSurface,
   A2uiValidationResult,
+  A2uiGraphLimits,
   A2uiParser,
   A2uiValidator,
   A2uiSurfaceStore,
