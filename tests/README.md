@@ -20,4 +20,6 @@ npm run check:core
 
 `check:core` 对 Controller、Preferences 适配器、GenUI 模型和 Composer 提交纯逻辑及依赖做 TypeScript strict 检查，平台声明只保留使用到的 SDK 签名。
 
+SSE 解析回归覆盖多行数据、逐字符分片、LF/CRLF/CR、BOM、空事件、字段空白、缓冲上限、EOF 与旧网关行模式。Transport 用例同时覆盖事件元数据、服务端 retry、解析失败和模型错误响应。
+
 这些检查不验证 ArkUI 响应式行为、ArkTS 严格语法兼容性、真实 Preferences 文件系统或设备生命周期。ArkTS 编译由 DevEco 构建检查，设备行为需在目标设备上测试。

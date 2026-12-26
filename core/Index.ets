@@ -2,6 +2,7 @@
 export { ChatMessage, MessageRole, MessageStatus, MessageContentType, Attachment, WireMessage, ChatMessageSnapshot } from './src/main/ets/model/ChatMessage';
 export { ChatTransport, ChatRequest, ChatTask, StreamCallbacks, ToolCall } from './src/main/ets/transport/ChatTransport';
 export { SseTransport, SseOptions } from './src/main/ets/transport/SseTransport';
+export { SseParser, SseEvent, SseParserCallbacks } from './src/main/ets/transport/SseParser';
 export { MockTransport } from './src/main/ets/transport/MockTransport';
 export { OpenAiCompatibleProvider, OpenAiCompatibleConfig } from './src/main/ets/provider/OpenAiCompatibleProvider';
 export { ChatController, ChatContextPolicy } from './src/main/ets/ChatController';

@@ -3,6 +3,7 @@
 import { http } from '@kit.NetworkKit';
 import util from '@ohos.util';
 import { ChatRequest, ChatTask, ChatTransport, StreamCallbacks, ToolCall } from './ChatTransport';
+import { SseEvent, SseParser } from './SseParser';
 
 export interface SseOptions {
   url: string;
@@ -10,6 +11,11 @@ export interface SseOptions {
   headers?: Record<string, string>;
   buildBody: (request: ChatRequest) => string;
   parsePayload: (payload: string) => string | null;
+  /** 默认按空行分隔事件；line 仅兼容省略空行的旧网关。 */
+  eventMode?: 'event' | 'line';
+  onEvent?: (event: SseEvent) => void;
+  /** 单行或单个事件的 UTF-16 缓冲上限，默认 1 Mi。 */
+  maxBufferCharacters?: number;
   /** 可选工具调用解析器；不支持工具调用的 Provider 可省略。 */
   parseToolCall?: (payload: string) => ToolCall | null;
   parseToolCalls?: (payload: string) => ToolCall[];
@@ -48,13 +54,13 @@ export class SseTransport implements ChatTransport {
     let receivedContent = false;
     let cancelled = false;
     let completed = false;
-    let lineBuffer = '';
     let fullText = '';
     let attempts = 0;
     let doneSignal = false;
     let lastActivity = Date.now();
     let retryTimer: number | null = null;
     let heartbeatTimer: number | null = null;
+    let serverRetryDelay: number | undefined;
 
     const clearTimers = (): void => {
       if (retryTimer !== null) {
@@ -118,29 +124,32 @@ export class SseTransport implements ChatTransport {
         if (!cancelled && !completed) {
           start();
         }
-      }, this.options.reconnectDelayMs ?? 500) as number;
+      }, serverRetryDelay ?? this.options.reconnectDelayMs ?? 500) as number;
     };
 
-    const handleLine = (rawLine: string): void => {
-      const line = rawLine.trim();
-      lastActivity = Date.now();
-      if (line.length === 0 || line.startsWith(':')) {
-        return;
-      }
-      if (!line.startsWith('data:')) {
-        return;
-      }
-      const payload = line.substring(5).trim();
+    const handleEvent = (event: SseEvent): void => {
+      if (cancelled || completed) { return; }
+      const payload = event.data;
       if (payload === '[DONE]') {
         doneSignal = true;
         finish();
         return;
       }
       try {
+        if (this.options.onEvent) {
+          receivedContent = true;
+          this.options.onEvent(event);
+          if (cancelled || completed) { return; }
+        }
+        if (event.event === 'error') {
+          fail(new Error('SSE server reported an error event'));
+          return;
+        }
         if (this.options.parseToolCalls) {
           for (const toolCall of this.options.parseToolCalls(payload)) {
             receivedContent = true;
             if (callbacks.onToolCall) { callbacks.onToolCall(toolCall); }
+            if (cancelled || completed) { return; }
           }
         }
         if (!this.options.parseToolCalls && this.options.parseToolCall) {
@@ -148,6 +157,7 @@ export class SseTransport implements ChatTransport {
           if (toolCall !== null) {
             receivedContent = true;
             if (callbacks.onToolCall) { callbacks.onToolCall(toolCall); }
+            if (cancelled || completed) { return; }
           }
         }
         const delta = this.options.parsePayload(payload);
@@ -157,7 +167,7 @@ export class SseTransport implements ChatTransport {
           callbacks.onChunk(delta);
         }
       } catch (e) {
-        // 单条事件解析失败不阻断整个流，后续事件仍可继续。
+        fail(new Error('SSE payload parsing failed: ' + (e as Error).message));
       }
     };
 
@@ -166,7 +176,6 @@ export class SseTransport implements ChatTransport {
         return;
       }
       try {
-        lineBuffer = '';
         doneSignal = false;
         lastActivity = Date.now();
         client = http.createHttp();
@@ -174,6 +183,12 @@ export class SseTransport implements ChatTransport {
         const connectionId = ++generation;
         const isCurrent = (): boolean => !cancelled && !completed && connectionId === generation;
         const decoder = util.TextDecoder.create('utf-8');
+        const parser = new SseParser({
+          onEvent: (event: SseEvent): void => { if (isCurrent()) { handleEvent(event); } },
+          onRetry: (milliseconds: number): void => {
+            if (isCurrent()) { serverRetryDelay = Math.min(milliseconds, 30000); }
+          }
+        }, this.options.maxBufferCharacters ?? 1048576, this.options.eventMode === 'line');
 
         const headers: Record<string, string> = {
           'Content-Type': 'application/json',
@@ -194,21 +209,20 @@ export class SseTransport implements ChatTransport {
         connection.on('dataReceive', (data: ArrayBuffer) => {
           if (!isCurrent()) { return; }
           lastActivity = Date.now();
-          const text = decoder.decodeToString(new Uint8Array(data), { stream: true });
-          lineBuffer += text;
-          let idx = lineBuffer.indexOf('\n');
-          while (idx >= 0 && isCurrent()) {
-            const line = lineBuffer.substring(0, idx);
-            lineBuffer = lineBuffer.substring(idx + 1);
-            handleLine(line);
-            idx = lineBuffer.indexOf('\n');
+          try {
+            parser.feed(decoder.decodeToString(new Uint8Array(data), { stream: true }));
+          } catch (e) {
+            fail(new Error('SSE stream parsing failed: ' + (e as Error).message));
           }
         });
         connection.on('dataEnd', () => {
           if (!isCurrent()) { return; }
-          if (lineBuffer.length > 0) {
-            handleLine(lineBuffer);
-            lineBuffer = '';
+          try {
+            parser.feed(decoder.decodeToString(new Uint8Array(0), { stream: false }));
+            parser.end();
+          } catch (e) {
+            fail(new Error('SSE stream parsing failed: ' + (e as Error).message));
+            return;
           }
           if (doneSignal || completed) {
             finish();

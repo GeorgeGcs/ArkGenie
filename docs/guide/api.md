@@ -28,7 +28,17 @@ controller.setContextPolicy({ maxRounds: 10, maxCharacters: 16000 });
 
 ### SSE 和工具调用
 
+`SseTransport` 默认按空行分隔事件，多行 `data:` 合并为一个以换行连接的 payload。支持 LF、CRLF、CR、开头的 BOM、注释、`event` 和 `id` 字段；字段值只移除冒号后的一个空格。EOF 不会提交缺少空行的事件。
+
+原来按每条 `data:` 行发送 JSON 的网关应修正事件分隔，或显式设置 `eventMode: 'line'`。这一选项也可传给 `OpenAiCompatibleProvider`，该模式不合并多行数据。
+
+`SseOptions.onEvent` 可读取解析后的 `{ id, event, data }`，不包含 `[DONE]`。事件 ID 仅描述当前事件，不自动发送 `Last-Event-ID`。注册该回调后，一旦向回调交付事件，也不再自动重试。单独使用 `SseParser` 时通过 `feed()` 输入解码文本、`end()` 结束，`reset()` 丢弃待处理状态。
+
+`maxBufferCharacters` 限制单行及单个事件的数据缓冲，默认 1048576 个 UTF-16 单元；Transport 和 Provider 均可配置。超限、payload 解析错误及服务端 `error` 事件会终止请求并通知 `onError`。OpenAI JSON 错误响应和 `content_filter` 结束原因也会报错。
+
 `reconnectAttempts` 只对尚未输出文本或工具调用的请求生效。已有输出后断线会报错并保留部分回复，由用户重试；不会重新提交 POST 后把两次生成拼接起来。HTTP 408、429 和 5xx 可重试，其他 HTTP 错误直接失败。
+
+有效的 `retry:` 字段可设置下一次重试间隔，最大 30000ms；它不改变重试次数，也不会恢复已收到内容的 POST 请求。
 
 OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 事件的 `arguments` 是累计 JSON 字符串；正常收尾后，`done` 事件的 `arguments` 为解析后的 JSON 值。参数 JSON 不完整时发出错误，不发送工具完成事件。宿主应只在 `done` 后校验参数并决定是否执行工具。
 

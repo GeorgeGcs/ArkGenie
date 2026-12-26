@@ -73,6 +73,7 @@ const controller = new ChatController(provider, '请用中文回答。');
 - 支持发送、停止、重试、重新生成和多会话切换。重试历史回复时不携带后续问答，本地历史保留。
 - 上下文默认保留最近 20 轮，历史正文预算为 32000 字符；最新一轮和 system prompt 始终保留。可通过 `setContextPolicy()` 调整。
 - SSE 已收到正文或工具调用后不再自动重连，避免重复生成。工具参数分片聚合后以 `done` 事件通知宿主，工具执行由宿主处理。
+- SSE 解析器移植自 `eventsource-parser`，支持多行事件、CR/LF/CRLF 分片和事件元数据。默认按空行结束事件，旧网关可配置 `eventMode: 'line'`。
 - 消息列表使用 `Repeat.virtualScroll()`。用户向上滚动时暂停跟随，到达底部后恢复。
 - Markdown 支持段落、标题、列表、引用和代码块，不提供完整 CommonMark、表格或 LaTeX 渲染。
 - 默认会话存储为内存。`PreferencesSessionStore` 提供本地持久化，宿主也可实现 `SessionStore`。
@@ -102,3 +103,5 @@ npm run check:core
 ## License
 
 [Apache-2.0](LICENSE)
+
+第三方代码的来源与许可证见 [Third-party notices](THIRD_PARTY_NOTICES.md)。

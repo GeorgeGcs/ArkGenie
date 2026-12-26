@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- SSE 默认按空行划分事件；省略空行的旧网关需配置 `eventMode: 'line'`。
 - 整理代码注释、使用文档和构建环境说明。
 
 ### Fixed
@@ -20,6 +21,8 @@
 - 内存快照的嵌套 metadata 与调用方隔离，防止未保存的外部修改污染持久化快照。
 
 ### Added
+- 移植 MIT 许可的 `eventsource-parser` 解析逻辑，提供 ArkTS `SseParser`；支持多行事件、混合换行、BOM、事件元数据、retry 间隔和缓冲上限，附带第三方版权声明。
+- SSE 解析错误、服务端错误事件、OpenAI 错误响应和内容过滤结果通过错误回调报告。
 - 默认最近 20 轮 / 32000 历史字符的上下文策略，可通过 `setContextPolicy()` 配置；保留最新轮次及 system prompt。
 - 流式 UI 50ms 更新与快照 500ms 节流分离；提供 Controller `persistCurrent()` 主动同步缓冲文本。
 - 基于 `Repeat.virtualScroll()` 的列表和流式滚动跟随；Markdown 稳定块标识及前缀解析缓存。

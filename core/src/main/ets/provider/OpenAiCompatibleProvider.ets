@@ -13,10 +13,13 @@ export interface OpenAiCompatibleConfig {
   reconnectAttempts?: number;
   reconnectDelayMs?: number;
   heartbeatTimeoutMs?: number;
+  eventMode?: 'event' | 'line';
+  maxBufferCharacters?: number;
 }
 
 interface DeltaChoice {
   delta?: DeltaContent;
+  finish_reason?: string | null;
 }
 
 interface DeltaContent {
@@ -37,6 +40,26 @@ interface ToolCallDelta {
 
 interface StreamChunk {
   choices?: DeltaChoice[];
+  error?: ProviderError;
+}
+
+interface ProviderError {
+  message?: string;
+}
+
+function parseChunk(payload: string): StreamChunk {
+  const chunk = JSON.parse(payload) as StreamChunk;
+  if (chunk === null || typeof chunk !== 'object' || Array.isArray(chunk)) {
+    throw new Error('Expected a chat completion object');
+  }
+  if (chunk.error !== undefined) {
+    const message = chunk.error === null ? undefined : chunk.error.message;
+    throw new Error(typeof message === 'string' ? message : 'Model service returned an error');
+  }
+  if (chunk.choices && chunk.choices.length > 0 && chunk.choices[0].finish_reason === 'content_filter') {
+    throw new Error('Model response was blocked by content filtering');
+  }
+  return chunk;
 }
 
 export class OpenAiCompatibleProvider implements ChatTransport {
@@ -70,7 +93,7 @@ export class OpenAiCompatibleProvider implements ChatTransport {
         return JSON.stringify(body);
       },
       parsePayload: (payload: string): string | null => {
-        const chunk = JSON.parse(payload) as StreamChunk;
+        const chunk = parseChunk(payload);
         const choices = chunk.choices;
         if (!choices || choices.length === 0) {
           return null;
@@ -82,7 +105,7 @@ export class OpenAiCompatibleProvider implements ChatTransport {
         return delta.content;
       },
       parseToolCalls: (payload: string): ToolCall[] => {
-        const chunk = JSON.parse(payload) as StreamChunk;
+        const chunk = parseChunk(payload);
         const delta = chunk.choices && chunk.choices.length > 0 ? chunk.choices[0].delta : undefined;
         const calls = delta === undefined ? undefined : delta.tool_calls;
         if (!calls || calls.length === 0) {
@@ -91,6 +114,7 @@ export class OpenAiCompatibleProvider implements ChatTransport {
         const updates: ToolCall[] = [];
         for (const call of calls) {
           const index = call.index ?? 0;
+          if (!Number.isSafeInteger(index) || index < 0) { throw new Error('Invalid tool call index'); }
           const previous = pending.get(index);
           const tool: ToolCall = {
             name: (previous?.name ?? '') + (call.function?.name ?? ''),
@@ -105,7 +129,9 @@ export class OpenAiCompatibleProvider implements ChatTransport {
       },
       reconnectAttempts: config.reconnectAttempts,
       reconnectDelayMs: config.reconnectDelayMs,
-      heartbeatTimeoutMs: config.heartbeatTimeoutMs
+      heartbeatTimeoutMs: config.heartbeatTimeoutMs,
+      eventMode: config.eventMode,
+      maxBufferCharacters: config.maxBufferCharacters
     });
     const wrapped: StreamCallbacks = {
       onChunk: callbacks.onChunk,
