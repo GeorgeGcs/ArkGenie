@@ -1,5 +1,8 @@
 /** A2UI 消息解析、组件目录校验与 Surface 状态。 */
 
+import { A2uiBinding } from './JsonPointer';
+import { A2uiDataModel } from './A2uiDataModel';
+
 export enum A2uiOp {
   CREATE_SURFACE = 'createSurface',
   UPSERT_COMPONENT = 'upsertComponent',
@@ -67,6 +70,8 @@ export interface A2uiMessage {
   component?: A2uiComponentNode;
   componentId?: string;
   data?: Record<string, Object>;
+  path?: string;
+  value?: Object;
   action?: A2uiAction;
 }
 
@@ -206,6 +211,11 @@ export class A2uiParser {
     if (item['data'] !== undefined) {
       message.data = item['data'] as Record<string, Object>;
     }
+    if (item['path'] !== undefined) {
+      if (typeof item['path'] !== 'string') { throw new Error('Data path must be a string'); }
+      message.path = item['path'] as string;
+    }
+    if (item['value'] !== undefined) { message.value = item['value']; }
     if (item['action'] !== undefined) {
       message.action = item['action'] as A2uiAction;
     }
@@ -337,6 +347,9 @@ export class A2uiValidator {
       return;
     }
     const allowed = catalog.allowedProps(component.type);
+    for (const key of component.props.keys()) {
+      try { A2uiBinding.validate(component.props.get(key)); } catch (e) { errors.push((e as Error).message); }
+    }
     if (allowed.length > 0) {
       for (const key of component.props.keys()) {
         if (allowed.indexOf(key) < 0) {
@@ -380,11 +393,15 @@ export class A2uiSurfaceStore {
       return validation;
     }
     if (message.op === A2uiOp.CREATE_SURFACE) {
+      let data: Record<string, Object>;
+      const initial: Record<string, Object> = message.data === undefined ? {} : message.data;
+      try { data = A2uiDataModel.object(initial); }
+      catch (e) { return { valid: false, errors: [(e as Error).message] }; }
       this.surfaces.set(message.surfaceId, {
         id: message.surfaceId,
         rootIds: [],
         components: new Map(),
-        data: message.data ?? {}
+        data
       });
       return validation;
     }
@@ -398,6 +415,12 @@ export class A2uiSurfaceStore {
       components: new Map<string, A2uiComponentNode>(),
       data: {}
     };
+    if (message.op === A2uiOp.UPDATE_DATA) {
+      try { surface.data = A2uiDataModel.update(surface.data, message.data, message.path, message.value); }
+      catch (e) { return { valid: false, errors: [(e as Error).message] }; }
+      this.surfaces.set(message.surfaceId, surface);
+      return validation;
+    }
     // 先构造候选图；拒绝操作不能改变已有 components、rootIds 或创建空 Surface。
     const components: Map<string, A2uiComponentNode> = new Map();
     for (const node of surface.components.values()) {
@@ -415,11 +438,6 @@ export class A2uiSurfaceStore {
     if (message.op === A2uiOp.UPSERT_COMPONENT || message.op === A2uiOp.REMOVE_COMPONENT) {
       surface.components = components;
       this.recomputeRoots(surface);
-    } else if (message.op === A2uiOp.UPDATE_DATA && message.data) {
-      const data: Record<string, Object> = surface.data;
-      for (const key of Object.keys(message.data)) {
-        data[key] = message.data[key];
-      }
     }
     this.surfaces.set(message.surfaceId, surface);
     return validation;
@@ -436,6 +454,12 @@ export class A2uiSurfaceStore {
 
   get(surfaceId: string): A2uiSurface | undefined {
     return this.surfaces.get(surfaceId);
+  }
+
+  resolve(surfaceId: string, componentId: string, property: string): Object | undefined {
+    const surface = this.surfaces.get(surfaceId);
+    const node = surface?.components.get(componentId);
+    return surface && node ? A2uiBinding.resolve(node.props.get(property), surface.data) : undefined;
   }
 
   all(): A2uiSurface[] {

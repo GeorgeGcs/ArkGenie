@@ -200,29 +200,16 @@ test('renderer source contract wires guarded root/child recursion and immutable 
 test('renderer source contract puts the view surfaceId on every action path', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../genui/src/main/ets/A2uiRenderer.ets'), 'utf8');
   const actions = [...source.matchAll(/this\.controller\.emitAction\(\{([\s\S]*?)\}\)/g)].map(match => match[1]);
-  assert.equal(actions.length, 5, 'confirm/reject, input/date change and button press');
+  assert.equal(actions.length, 4, 'confirm/reject, date change and button press');
   assert.equal((source.match(/this\.controller\.emitAction\(/g) || []).length, actions.length);
   assert.deepEqual(actions.map(action => action.match(/type: A2uiActionType\.(\w+)/)[1]).sort(),
-    ['CHANGE', 'CHANGE', 'CONFIRM', 'PRESS', 'REJECT']);
+    ['CHANGE', 'CONFIRM', 'PRESS', 'REJECT']);
   for (const action of actions) {
     assert.match(action, /surfaceId:\s*this\.surfaceId\s*,/);
     assert.match(action, /componentId:\s*node\.id\s*,/);
   }
   assert.match(source, /\.onClick\(\(\) => this\.emitPress\(node\)\)/);
-});
-
-test('model passes strict TypeScript checks (not ArkTS/DevEco compilation)', () => {
-  const ts = getTypeScript();
-  const file = path.resolve(__dirname, '../genui/src/main/ets/model/A2uiMessage.ts');
-  const source = fs.readFileSync(path.resolve(__dirname, '..', modelPath), 'utf8');
-  const options = { noEmit: true, strict: true, target: ts.ScriptTarget.ES2020, skipLibCheck: true };
-  const host = ts.createCompilerHost(options);
-  const originalGetSourceFile = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, languageVersion, onError, shouldCreateNewSourceFile) =>
-    path.resolve(name) === file ? ts.createSourceFile(name, source, languageVersion, true) :
-      originalGetSourceFile(name, languageVersion, onError, shouldCreateNewSourceFile);
-  const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([file], options, host));
-  assert.deepEqual(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')), []);
+  assert.match(source, /this\.controller\.changeValue\(this\.surfaceId, node\.id, value\)/);
 });
 
 test('A2uiAction type contract requires surfaceId (TypeScript AST, not ArkTS compilation)', () => {

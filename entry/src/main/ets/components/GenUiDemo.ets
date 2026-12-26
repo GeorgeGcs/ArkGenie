@@ -6,11 +6,13 @@ import {
   A2uiRendererController,
   A2uiSurfaceView
 } from '@arkgenie/genui';
+import { MarkdownRenderer } from '@arkgenie/chat-ui';
 
-/**
- * Demo 中的 A2UI 预览：用本地声明式消息生成一张卡片，展示 GenUI
- * 不依赖远端脚本即可渲染并回传交互事件。
- */
+interface DemoBinding {
+  path: string;
+}
+
+/** Markdown 插槽与数据绑定示例。 */
 @ComponentV2
 export struct GenUiDemo {
   private controller: A2uiRendererController = new A2uiRendererController();
@@ -18,8 +20,8 @@ export struct GenUiDemo {
 
   aboutToAppear(): void {
     const cardProps: A2uiProps = new A2uiProps();
-    cardProps.set('title', 'A2UI 生成式 UI');
-    cardProps.set('subtitle', '组件来自白名单目录');
+    cardProps.set('title', '数据绑定示例');
+    cardProps.set('subtitle', '点击按钮更新卡片内容');
     const card: A2uiComponentNode = {
       id: 'card',
       type: 'card',
@@ -27,10 +29,11 @@ export struct GenUiDemo {
       children: ['body', 'action']
     };
     const bodyProps: A2uiProps = new A2uiProps();
-    bodyProps.set('text', 'Agent 只描述界面数据，客户端安全渲染。');
+    const binding: DemoBinding = { path: '/message' };
+    bodyProps.set('text', binding);
     const body: A2uiComponentNode = {
       id: 'body',
-      type: 'text',
+      type: 'markdown',
       props: bodyProps,
       children: []
     };
@@ -43,8 +46,10 @@ export struct GenUiDemo {
       props: actionProps,
       children: []
     };
+    const initialData: Record<string, Object> = {};
+    initialData['message'] = '**当前状态**：等待操作';
     const messages: A2uiMessage[] = [
-      { op: A2uiOp.CREATE_SURFACE, surfaceId: this.surfaceId },
+      { op: A2uiOp.CREATE_SURFACE, surfaceId: this.surfaceId, data: initialData },
       { op: A2uiOp.UPSERT_COMPONENT, surfaceId: this.surfaceId, component: card },
       { op: A2uiOp.UPSERT_COMPONENT, surfaceId: this.surfaceId, component: body },
       { op: A2uiOp.UPSERT_COMPONENT, surfaceId: this.surfaceId, component: action }
@@ -53,8 +58,14 @@ export struct GenUiDemo {
       this.controller.apply(message);
     }
     this.controller.setActionListener((action) => {
-      console.info(`ArkGenie A2UI action: ${action.surfaceId}/${action.componentId}/${action.type}/${action.name ?? ''}`);
+      this.controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: action.surfaceId,
+        path: '/message', value: '**已收到**按钮操作，组件结构保持不变。' });
     });
+  }
+
+  @Builder
+  renderMarkdown(content: string): void {
+    MarkdownRenderer({ content })
   }
 
   build() {
@@ -65,7 +76,8 @@ export struct GenUiDemo {
         .margin({ left: 12, top: 8, bottom: 2 })
       A2uiSurfaceView({
         controller: this.controller,
-        surfaceId: this.surfaceId
+        surfaceId: this.surfaceId,
+        markdownBuilder: this.renderMarkdown
       })
         .height(170)
     }

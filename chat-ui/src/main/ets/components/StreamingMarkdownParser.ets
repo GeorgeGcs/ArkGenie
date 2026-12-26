@@ -1,4 +1,9 @@
-/** 追加文本时缓存已完成的 Markdown 块。 */
+/**
+ * Fence rules adapted from markdown-it 14.1.0 (MIT).
+ * Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
+ * https://github.com/markdown-it/markdown-it/blob/14.1.0/lib/rules_block/fence.mjs
+ * Full license: src/main/resources/rawfile/third_party/markdown-it.LICENSE
+ */
 
 export interface MarkdownBlock {
   id: string;
@@ -16,7 +21,7 @@ export class StreamingMarkdownParser {
   private cached: MarkdownBlock[] = [];
 
   update(content: string): MarkdownBlock[] {
-    const normalized = content.replace(/\r/g, '');
+    const normalized = content.replace(/\r\n?/g, '\n');
     if (normalized === this.previous) { return this.cached; }
     if (!normalized.startsWith(this.previous)) {
       this.committed = [];
@@ -35,7 +40,7 @@ export class StreamingMarkdownParser {
 
   private parse(content: string, base: number): MarkdownBlock[] {
     const result: MarkdownBlock[] = [];
-    const lines: string[] = content.replace(/\r/g, '').split('\n');
+    const lines: string[] = content.replace(/\r\n?/g, '\n').split('\n');
     let inCode = false;
     let codeLanguage = '';
     let codeLines: string[] = [];
@@ -43,6 +48,9 @@ export class StreamingMarkdownParser {
     let offset = base;
     let paragraphStart = base;
     let codeStart = base;
+    let fenceMarker = '';
+    let fenceLength = 0;
+    let fenceIndent = 0;
 
     const flushParagraph = (): void => {
       if (paragraph.length > 0) {
@@ -60,20 +68,26 @@ export class StreamingMarkdownParser {
       const lineStart = offset;
       offset += line.length + 1;
       const trimmed: string = line.trim();
-      if (trimmed.startsWith('```')) {
-        if (inCode) {
+      const fence = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/);
+      if (inCode) {
+        if (fence && fence[2][0] === fenceMarker && fence[2].length >= fenceLength && fence[3].trim().length === 0) {
           flushCode();
           inCode = false;
         } else {
-          flushParagraph();
-          inCode = true;
-          codeStart = lineStart;
-          codeLanguage = trimmed.substring(3).trim();
+          let remove = 0;
+          while (remove < fenceIndent && line[remove] === ' ') { remove++; }
+          codeLines.push(line.slice(remove));
         }
         continue;
       }
-      if (inCode) {
-        codeLines.push(line);
+      if (fence && !(fence[2][0] === '`' && fence[3].indexOf('`') >= 0)) {
+        flushParagraph();
+        inCode = true;
+        codeStart = lineStart;
+        fenceMarker = fence[2][0];
+        fenceLength = fence[2].length;
+        fenceIndent = fence[1].length;
+        codeLanguage = fence[3].trim().split(/\s+/)[0];
         continue;
       }
       if (trimmed.length === 0) {

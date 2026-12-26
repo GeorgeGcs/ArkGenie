@@ -33,6 +33,7 @@ export struct MessageBubble {
   };
   @Event onToolAction: (messageId: string, tool: ToolCallItem) => void = () => {
   };
+  @Event onLink: (messageId: string, url: string) => void = () => {};
   @Event onCopy: (messageId: string, content: string) => void = () => {
   };
   @Event onForward: (messageId: string) => void = () => {
@@ -55,6 +56,7 @@ export struct MessageBubble {
             .width('100%')
         } else {
           MarkdownRenderer({
+            onLink: (url: string) => this.onLink(this.message.id, url),
             content: this.displayText(),
             theme: this.theme,
             renderMarkdown: true

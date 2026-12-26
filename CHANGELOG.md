@@ -21,6 +21,9 @@
 - 内存快照的嵌套 metadata 与调用方隔离，防止未保存的外部修改污染持久化快照。
 
 ### Added
+- 移植 markdown-it 的代码跨度、转义和代码围栏规则；增加原生行内粗体、斜体和链接事件。
+- 移植 jsonpointer 的路径解析与读写逻辑，支持 GenUI 属性绑定、局部数据更新和输入回写；更新前校验数据副本，拒绝操作保留原状态。
+- GenUI 提供 Markdown 渲染插槽，示例复用聊天模块的 MarkdownRenderer。
 - 移植 MIT 许可的 `eventsource-parser` 解析逻辑，提供 ArkTS `SseParser`；支持多行事件、混合换行、BOM、事件元数据、retry 间隔和缓冲上限，附带第三方版权声明。
 - SSE 解析错误、服务端错误事件、OpenAI 错误响应和内容过滤结果通过错误回调报告。
 - 默认最近 20 轮 / 32000 历史字符的上下文策略，可通过 `setContextPolicy()` 配置；保留最新轮次及 system prompt。

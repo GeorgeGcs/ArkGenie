@@ -17,6 +17,7 @@ export struct MessageList {
   };
   @Event onToolAction: (messageId: string, tool: ToolCallItem) => void = () => {
   };
+  @Event onLink: (messageId: string, url: string) => void = () => {};
   @Event onCopy: (messageId: string, content: string) => void = () => {
   };
   @Event onForward: (messageId: string) => void = () => {
@@ -73,6 +74,7 @@ export struct MessageList {
             onToolAction: (messageId: string, tool: ToolCallItem) => {
               this.onToolAction(messageId, tool);
             },
+            onLink: (messageId: string, url: string) => this.onLink(messageId, url),
             onCopy: (messageId: string, content: string) => {
               this.onCopy(messageId, content);
             },

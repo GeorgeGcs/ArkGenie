@@ -45,12 +45,17 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 ## Chat UI
 
 - `ChatView`：整页对话组件。
-- `MarkdownRenderer`：支持段落、标题、列表、引用及代码块的 Markdown 渲染器。
+- `MarkdownRenderer`：支持块级排版和基础行内样式。代码围栏支持反引号和波浪线，关闭符必须同类且不短于开启符。行内代码匹配相同长度的反引号，内部保留 Markdown 标记。
+- `MarkdownInlineParser`：输出 `{ text, bold, italic, code, href }` 原生文本片段，供自定义渲染使用。
 - `Composer`：多行输入，支持语音和附件事件扩展。
 
 `Composer` 的键盘与按钮提交共用生成中保护，忙碌时保留草稿。`ChatView` 使用 Controller 的接收结果，只在消息被接收后清空输入，即使界面的忙碌状态更新尚未生效也不会丢稿。直接使用 `Composer` 的宿主可提供 `trySend: (text: string) => boolean`；该接口替代 `onSend`，返回 `false` 保留草稿。未提供 `trySend` 时继续使用旧 `onSend`，其正常返回视为接收成功，同步抛错不会清空输入。
 
 消息列表使用 ArkUI `Repeat.virtualScroll()`，流式内容变化时跟随底部；用户向上滚动后暂停跟随，到达底部或切换会话后恢复。Markdown 使用稳定块标识，缓存已完成前缀，仅重新解析尾部；未闭合的大段落或代码块仍需重新解析。
+
+`MarkdownRenderer.onLink(url)` 和 `ChatView/MessageList/MessageBubble.onLink(messageId, url)` 通知宿主处理链接；库不会自动打开网址。仅 HTTP、HTTPS、mailto 链接有回调，其他目标只显示标签。基础强调与内联链接为子集，不支持引用式链接、完整 CommonMark 分隔符算法或原始 HTML。
+
+行内解析超过 131072 个 UTF-16 单元时按纯文本显示，嵌套样式深度限制为 16。流式未闭合的标记先原样显示，闭合后重新解析尾部。
 
 ## GenUI
 

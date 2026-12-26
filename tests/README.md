@@ -22,4 +22,6 @@ npm run check:core
 
 SSE 解析回归覆盖多行数据、逐字符分片、LF/CRLF/CR、BOM、空事件、字段空白、缓冲上限、EOF 与旧网关行模式。Transport 用例同时覆盖事件元数据、服务端 retry、解析失败和模型错误响应。
 
+Markdown 用例覆盖行内样式、链接目标、匹配长度不同的代码标记、围栏缩进和逐字符更新。绑定用例执行 JSON Pointer、数据副本更新及 RendererController 的真实非 UI 代码，验证输入回写先于 change 事件；不模拟 ArkUI Span 布局或设备输入行为。模型及解析器的 strict 类型检查统一由 `check:core` 执行。
+
 这些检查不验证 ArkUI 响应式行为、ArkTS 严格语法兼容性、真实 Preferences 文件系统或设备生命周期。ArkTS 编译由 DevEco 构建检查，设备行为需在目标设备上测试。

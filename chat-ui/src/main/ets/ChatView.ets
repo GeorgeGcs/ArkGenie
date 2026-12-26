@@ -30,6 +30,7 @@ export struct ChatView {
   };
   @Event onToolAction: (messageId: string, tool: ToolCallItem) => void = () => {
   };
+  @Event onLink: (messageId: string, url: string) => void = () => {};
   @Event onCopy: (messageId: string, content: string) => void = () => {
   };
   @Event onForward: (messageId: string) => void = () => {
@@ -61,6 +62,7 @@ export struct ChatView {
           onFeedback: this.onFeedback,
           onToolAction: this.onToolAction,
           onCopy: this.onCopy,
+          onLink: this.onLink,
           onForward: this.onForward,
           onDelete: this.onDelete
         })

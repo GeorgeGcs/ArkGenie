@@ -75,10 +75,11 @@ const controller = new ChatController(provider, '请用中文回答。');
 - SSE 已收到正文或工具调用后不再自动重连，避免重复生成。工具参数分片聚合后以 `done` 事件通知宿主，工具执行由宿主处理。
 - SSE 解析器移植自 `eventsource-parser`，支持多行事件、CR/LF/CRLF 分片和事件元数据。默认按空行结束事件，旧网关可配置 `eventMode: 'line'`。
 - 消息列表使用 `Repeat.virtualScroll()`。用户向上滚动时暂停跟随，到达底部后恢复。
-- Markdown 支持段落、标题、列表、引用和代码块，不提供完整 CommonMark、表格或 LaTeX 渲染。
+- Markdown 支持段落、标题、列表、引用、反引号/波浪线代码围栏，以及基础粗体、斜体、行内代码和链接。部分解析规则移植自 markdown-it；不提供完整 CommonMark、表格或 LaTeX 渲染。链接通过 `onLink` 交给宿主处理。
 - 默认会话存储为内存。`PreferencesSessionStore` 提供本地持久化，宿主也可实现 `SessionStore`。
 - 语音、附件、引用和反馈提供 UI 事件接口；录音、文件选择、上传及业务处理由宿主接入。
 - `genui` 支持组件目录中的声明式操作，不执行远端脚本。支持的消息格式见 [生成式 UI](docs/guide/a2ui.md)，未声明兼容完整 A2UI 协议。
+- GenUI 属性支持 JSON Pointer 数据绑定和路径更新，输入框会先回写绑定的数据，再发送 change 事件。Markdown 组件可通过 `markdownBuilder` 复用宿主已有的渲染器，示例使用 `MarkdownRenderer`。
 
 ## 文档与检查
 

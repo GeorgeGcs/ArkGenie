@@ -45,6 +45,8 @@ const entries = ['core/src/main/ets/ChatController.ts',
   'core/src/main/ets/session/PreferencesSessionStore.ts',
   'core/src/main/ets/transport/SseParser.ts',
   'genui/src/main/ets/model/A2uiMessage.ts',
+  'chat-ui/src/main/ets/components/StreamingMarkdownParser.ts',
+  'chat-ui/src/main/ets/components/MarkdownInlineParser.ts',
   'chat-ui/src/main/ets/components/ComposerSubmission.ts'].map(file => path.join(root, file));
 const program = ts.createProgram([...entries, definitions], options, host);
 const diagnostics = ts.getPreEmitDiagnostics(program);

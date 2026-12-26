@@ -15,3 +15,4 @@ export {
   ComponentCatalog
 } from './src/main/ets/model/A2uiMessage';
 export { A2uiRendererController, A2uiSurfaceView } from './src/main/ets/A2uiRenderer';
+export { JsonPointer, A2uiBinding } from './src/main/ets/model/JsonPointer';

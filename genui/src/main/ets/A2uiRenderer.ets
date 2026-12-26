@@ -7,8 +7,10 @@ import {
   A2uiSurfaceStore,
   ComponentCatalog,
   A2uiParser,
+  A2uiOp,
   A2uiRenderGuard
 } from './model/A2uiMessage';
+import { A2uiBinding } from './model/JsonPointer';
 
 /** 应用 Surface 操作，并将交互事件交给宿主。 */
 @ObservedV2
@@ -54,6 +56,18 @@ export class A2uiRendererController {
   emitAction(action: A2uiAction): void {
     this.actionListener(action);
   }
+
+  changeValue(surfaceId: string, componentId: string, value: Object): string[] {
+    const node = this.store.get(surfaceId)?.components.get(componentId);
+    if (!node) { return ['Input component does not exist']; }
+    const path = A2uiBinding.path(node.props.get('value'));
+    if (path !== undefined) {
+      const errors = this.apply({ op: A2uiOp.UPDATE_DATA, surfaceId, path, value });
+      if (errors.length > 0) { return errors; }
+    }
+    this.emitAction({ type: A2uiActionType.CHANGE, surfaceId, componentId, value });
+    return [];
+  }
 }
 
 /** 将目录中的组件映射为 ArkUI 视图。 */
@@ -62,6 +76,12 @@ export struct A2uiSurfaceView {
   @Require @Param controller: A2uiRendererController;
   @Require @Param surfaceId: string;
   @Param emptyText: string = '暂无生成式内容';
+  @BuilderParam markdownBuilder: (content: string) => void = this.defaultMarkdown;
+
+  @Builder
+  defaultMarkdown(content: string): void {
+    Text(content).fontSize(15).width('100%')
+  }
 
   private currentSurface(): A2uiSurface | undefined {
     // 读取 version 让 ComponentV2 在增量消息到达时重新构建。
@@ -109,7 +129,9 @@ export struct A2uiSurfaceView {
 
   @Builder
   renderNodeContent(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
-    if (node.type === 'text' || node.type === 'markdown') {
+    if (node.type === 'markdown') {
+      this.markdownBuilder(this.textProp(node, 'text', this.textProp(node, 'content', '')))
+    } else if (node.type === 'text') {
       Text(this.textProp(node, 'text', this.textProp(node, 'content', '')))
         .fontSize(this.numberProp(node, 'fontSize', 15))
         .fontColor(this.stringProp(node, 'color', '#182431'))
@@ -170,12 +192,7 @@ export struct A2uiSurfaceView {
         placeholder: this.textProp(node, 'placeholder', '')
       })
         .width('100%')
-        .onChange((value: string) => this.controller.emitAction({
-          type: A2uiActionType.CHANGE,
-          surfaceId: this.surfaceId,
-          componentId: node.id,
-          value: value
-        }))
+        .onChange((value: string) => { this.controller.changeValue(this.surfaceId, node.id, value); })
     } else if (node.type === 'list') {
       List() {
         ForEach(this.listProp(node, 'items'), (item: string) => {
@@ -241,8 +258,8 @@ export struct A2uiSurfaceView {
   }
 
   private textProp(node: A2uiComponentNode, key: string, fallback: string): string {
-    const value = node.props.get(key);
-    return value === undefined ? fallback : String(value);
+    const value = this.prop(node, key);
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : fallback;
   }
 
   private stringProp(node: A2uiComponentNode, key: string, fallback: string): string {
@@ -250,21 +267,26 @@ export struct A2uiSurfaceView {
   }
 
   private numberProp(node: A2uiComponentNode, key: string, fallback: number): number {
-    const value = node.props.get(key);
-    if (value === undefined) { return fallback; }
+    const value = this.prop(node, key);
+    if (typeof value !== 'number' && typeof value !== 'string') { return fallback; }
     const parsed = Number(value);
-    return Number.isNaN(parsed) ? fallback : parsed;
+    return Number.isFinite(parsed) ? parsed : fallback;
   }
 
   private boolProp(node: A2uiComponentNode, key: string, fallback: boolean): boolean {
-    const value = node.props.get(key);
-    return value === undefined ? fallback : Boolean(value);
+    const value = this.prop(node, key);
+    return typeof value === 'boolean' ? value : fallback;
   }
 
   private listProp(node: A2uiComponentNode, key: string): string[] {
-    const value = node.props.get(key);
+    const value = this.prop(node, key);
     if (value === undefined || !Array.isArray(value)) { return []; }
     return (value as Object[]).map((item: Object) => String(item));
+  }
+
+  private prop(node: A2uiComponentNode, key: string): Object | undefined {
+    const surface = this.currentSurface();
+    return surface ? A2uiBinding.resolve(node.props.get(key), surface.data) : undefined;
   }
 
   private hasContent(): boolean {
