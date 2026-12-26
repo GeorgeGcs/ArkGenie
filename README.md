@@ -1,6 +1,25 @@
 # ArkGenie
 
-HarmonyOS ArkUI 对话组件库，提供流式消息、会话管理和声明式 UI 渲染。
+HarmonyOS 原生对话组件库。在同一条流式回复中显示 Markdown、数学公式和可交互的 ArkUI 卡片。
+
+[快速接入](docs/guide/quick-start.md) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例)
+
+| 原生排版 | 增强排版 | 动态双卡 |
+| :---: | :---: | :---: |
+| [![原生 Markdown 显示三列表格、任务清单和代码块](docs/images/markdown-native.jpeg)](docs/images/markdown-native.jpeg) | [![增强模式显示行内公式和 TypeScript 语法高亮](docs/images/markdown-rich.jpeg)](docs/images/markdown-rich.jpeg) | [![SSE 分片接收的清单和车次卡片分别记录用户选择](docs/images/chat-cards.jpeg)](docs/images/chat-cards.jpeg) |
+| 表格与任务 | 公式与高亮 | 清单与车次 |
+
+## 动态生成 UI
+
+服务端只下发组件和数据。用户切换页签、勾选偏好或点击按钮时，应用通过 `onCardAction` 收到事件，可以直接更新原卡片。
+
+| 路线对比 | 偏好推荐 | 清单回写 |
+| :---: | :---: | :---: |
+| [![路线对比页签，表格展示两条路线的里程](docs/images/route-compare.jpeg)](docs/images/route-compare.jpeg) | [![切换到出发提醒，勾选看湖、登高、拍照并获得推荐](docs/images/route-result.jpeg)](docs/images/route-result.jpeg) | [![徒步清单的三项装备全部勾选，检查结果已更新](docs/images/packing.jpeg)](docs/images/packing.jpeg) |
+
+以上为 HarmonyOS 6.0.2（API 22）手机模拟器截图，点击可看原图。双卡片示例使用本地 SSE 服务，其余示例可离线运行。
+
+## 组件模块
 
 | 模块 | 用途 |
 | --- | --- |
@@ -23,6 +42,8 @@ HarmonyOS ArkUI 对话组件库，提供流式消息、会话管理和声明式 
 - 点「徒步清单」勾选装备，或点「查车次」切换班次并选择出发时间。
 - 点「比路线」切换页签、组合偏好，查看卡片内更新的推荐。
 - 点「徒步安排」查看表格、任务项和公式。点标题栏的 Markdown 开关可对比两种渲染器。
+
+还可以查看[车次选择](docs/images/train.jpeg)和 [AGenUI 航班样例](docs/images/flight.jpeg)的渲染效果。航班样例来自 [AGenUI](https://github.com/AGenUI/AGenUI/tree/66333730bdd934694caa99bc3c42fa0796438bf7/samples/protocols/flight-schedule)，通过本地 SSE 接口送入，页面数据仅供演示。
 
 设备安装需要在 DevEco Studio 中配置本机签名。仓库的 `build-profile.json5` 不含签名材料，`build-profile.local.json5` 已被 Git 忽略；本地文件不会自动合并到构建配置中。
 
