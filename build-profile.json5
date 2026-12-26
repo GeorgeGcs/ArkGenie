@@ -47,6 +47,10 @@
     {
       "name": "genui",
       "srcPath": "./genui"
+    },
+    {
+      "name": "rich_markdown",
+      "srcPath": "./rich-markdown"
     }
   ]
 }

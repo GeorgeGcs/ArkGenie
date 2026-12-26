@@ -1,0 +1,39 @@
+[
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "train",
+      "components": [
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"28px","border-radius":"28px"}},
+        {"id":"body","component":"Column","children":["caption","times","cities","line","status","actions"],"styles":{"gap":"16px"}},
+        {"id":"caption","component":"Text","text":"周六出发  ·  二等座","variant":"caption","styles":{"color":"#546982"}},
+        {"id":"times","component":"Row","children":["depart","arrow","arrive"],"align":"center","styles":{"gap":"4px"}},
+        {"id":"depart","component":"Text","text":{"path":"/depart"},"variant":"h2","weight":2},
+        {"id":"arrow","component":"Icon","name":"arrow-right","styles":{"color":"#2764D6"}},
+        {"id":"arrive","component":"Text","text":{"path":"/arrive"},"variant":"h2","weight":2,"styles":{"text-align":"right"}},
+        {"id":"cities","component":"Row","children":["from","to"]},
+        {"id":"from","component":"Text","text":"武汉"},
+        {"id":"to","component":"Text","text":"长沙南","styles":{"text-align":"right"}},
+        {"id":"line","component":"Divider"},
+        {"id":"status","component":"Text","text":{"path":"/status"},"styles":{"color":"#2764D6","font-size":"26px"}},
+        {"id":"actions","component":"Row","children":["next","select"]},
+        {"id":"next","component":"Button","child":"nextText","action":{"functionCall":{"call":"train.next","args":{"current":{"path":"/depart"}}}},"styles":{"background-color":"#E9F1FF"}},
+        {"id":"nextText","component":"Text","text":"换一班","styles":{"color":"#225ABE"}},
+        {"id":"select","component":"Button","child":"selectText","action":{"event":{"name":"train.pick","context":{"time":{"path":"/depart"}}}},"styles":{"background-color":"#225ABE"}},
+        {"id":"selectText","component":"Text","text":"选这班"}
+      ]
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {
+      "surfaceId": "train",
+      "path": "/",
+      "value": {
+        "depart": "08:10",
+        "arrive": "09:35",
+        "status": "全程 1 小时 25 分钟"
+      }
+    }
+  }
+]

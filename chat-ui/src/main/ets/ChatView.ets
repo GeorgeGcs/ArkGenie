@@ -1,3 +1,4 @@
+import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './components/AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from './theme/ChatTheme';
 import { MessageList } from './components/MessageList';
@@ -8,11 +9,16 @@ import { MessageReference, ToolCallItem } from './components/MessageBubble';
 @ComponentV2
 export struct ChatView {
   @Require @Param controller: ChatController;
+  @Param enableCards: boolean = false;
+  @Param allowCardImage: (url: string) => boolean = () => false;
+  @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
+  @Event onCardAction: CardActionHandler = () => {};
   @Param theme: ChatTheme = ChatTheme.default();
   @Param suggestedPrompts: string[] = [];
   @Param enableVoice: boolean = false;
   @Param enableAttachment: boolean = false;
   @Param autoFollow: boolean = true;
+  @Param showMessageActions: boolean = true;
   @Param showFeedback: boolean = true;
   @Param referencesFor: (message: ChatMessage) => MessageReference[] =
     (_message: ChatMessage) => [];
@@ -52,11 +58,16 @@ export struct ChatView {
       } else {
         MessageList({
           controller: this.controller,
+          enableCards: this.enableCards,
+          allowCardImage: this.allowCardImage,
+          markdownBuilder: this.markdownBuilder,
+          onCardAction: this.onCardAction,
           theme: this.theme,
           referencesFor: this.referencesFor,
           toolCallsFor: this.toolCallsFor,
           thinkingFor: this.thinkingFor,
           autoFollow: this.autoFollow,
+          showMessageActions: this.showMessageActions,
           showFeedback: this.showFeedback,
           onQuote: this.onQuote,
           onFeedback: this.onFeedback,

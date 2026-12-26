@@ -6,7 +6,7 @@ interface DataFrame {
 }
 
 export class A2uiDataModel {
-  static validate(value: Object): void {
+  static validate(value: Object, allowShared: boolean = false): void {
     const stack: DataFrame[] = [{ value, depth: 0 }];
     const seen: Set<Object> = new Set();
     let count = 0;
@@ -20,8 +20,10 @@ export class A2uiDataModel {
       else if (typeof item === 'number') {
         if (!Number.isFinite(item)) { throw new Error('Data model requires finite numbers'); }
       } else if (typeof item === 'object') {
-        if (seen.has(item)) { throw new Error('Data model requires an acyclic JSON tree'); }
-        seen.add(item);
+        if (!allowShared) {
+          if (seen.has(item)) { throw new Error('Data model requires an acyclic JSON tree'); }
+          seen.add(item);
+        }
         if (Array.isArray(item)) {
           for (const child of item as Object[]) { stack.push({ value: child, depth: frame.depth + 1 }); }
         } else {
@@ -39,12 +41,32 @@ export class A2uiDataModel {
     }
   }
 
-  static object(value: Object): Record<string, Object> {
+  static object(value: Object, allowShared: boolean = false): Record<string, Object> {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) {
       throw new Error('Surface data root must be an object');
     }
-    A2uiDataModel.validate(value);
+    A2uiDataModel.validate(value, allowShared);
     return JSON.parse(JSON.stringify(value)) as Record<string, Object>;
+  }
+
+  // AGenUI DataModel::recursiveMergeAppend (Apache-2.0). Merge only validated
+  // copies so a rejected update never changes the current data tree.
+  static mergeRoot(current: Record<string, Object>, value: Object): Record<string, Object> {
+    const next = A2uiDataModel.object(current);
+    A2uiDataModel.mergeFields(next, A2uiDataModel.object(value));
+    A2uiDataModel.validate(next);
+    return next;
+  }
+
+  private static mergeFields(target: Record<string, Object>, patch: Record<string, Object>): void {
+    for (const key of Object.keys(patch)) {
+      const old = target[key];
+      const value = patch[key];
+      if (old && value && typeof old === 'object' && typeof value === 'object' &&
+        !Array.isArray(old) && !Array.isArray(value)) {
+        A2uiDataModel.mergeFields(old as Record<string, Object>, value as Record<string, Object>);
+      } else { target[key] = value; }
+    }
   }
 
   static update(current: Record<string, Object>, data?: Record<string, Object>, path?: string,

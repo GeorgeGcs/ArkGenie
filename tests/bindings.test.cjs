@@ -1,8 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const { createLoader, getTypeScript } = require('./helpers/ets-loader.cjs');
+const { createLoader } = require('./helpers/ets-loader.cjs');
 const load = createLoader();
 const { JsonPointer, A2uiBinding } = load('genui/src/main/ets/model/JsonPointer.ets');
 const { A2uiSurfaceStore, A2uiOp } = load('genui/src/main/ets/model/A2uiMessage.ets');
@@ -90,18 +88,10 @@ test('oversized, cyclic and malformed bindings are rejected before state changes
   }
 });
 
-function controller() {
-  const ts=getTypeScript();
-  const source=fs.readFileSync(path.resolve(__dirname,'../genui/src/main/ets/A2uiRenderer.ets'),'utf8').split('@ComponentV2')[0]
-    .replace(/@ObservedV2\s*/g,'').replace(/@Trace\s*/g,'');
-  const js=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
-  const result={};
-  new Function('require','exports',js)(name=>load('genui/src/main/ets/'+name+'.ets'),result);
-  return new result.A2uiRendererController();
-}
+const { A2uiRendererController } = load('genui/src/main/ets/A2uiRendererController.ets');
 
 test('controller writes bound input before emitting its surface-scoped action', () => {
-  const current=controller();
+  const current=new A2uiRendererController();
   assert.deepEqual(current.applyJson(JSON.stringify([
     {op:'createSurface',surfaceId:'main',data:{user:{name:'Alice'}}},
     {op:'upsertComponent',surfaceId:'main',component:{id:'input',type:'input',props:{value:{path:'/user/name'}},children:[]}}

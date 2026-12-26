@@ -4,7 +4,16 @@
 
 在 DevEco Studio 6.x 中打开仓库根目录并同步依赖。工程使用 SDK 26，最低兼容版本为 `6.0.0(20)`，具体配置见根目录 `build-profile.json5`。
 
-选择 `entry` 模块运行。示例默认使用 `MockTransport`，通过本地固定文本模拟流式回复，无需 API Key。
+选择 `entry` 模块运行。示例默认用 `MockTransport` 将本地回复分片发送，无需 API Key。
+
+| 点选 | 可验证的行为 |
+| --- | --- |
+| 徒步清单 | 每勾选一项，已装好的件数随之变化 |
+| 查车次 | 切换到 10:05，点选之后卡片显示相应的出发时间 |
+| 比路线 | 切换页签、勾选不同偏好并生成推荐 |
+| 徒步安排 | 查看 Markdown 表格、任务列表和公式，点标题栏切换增强与原生渲染 |
+
+三张卡片的 JSON 放在 `entry/src/main/resources/rawfile/cards/`。`DemoReplies.ets` 按提问选择回复，并在用户操作后更新当前卡片。示例不会下单或订票。
 
 安装到设备前，在 DevEco Studio 中选择本机签名材料。仓库构建配置不含签名；`build-profile.local.json5` 被 Git 忽略，也不会自动合并到项目配置。
 
@@ -26,6 +35,30 @@ struct Index {
   }
 }
 ```
+
+示例应用还打开了 `enableCards`，并用 `onCardAction` 接收按钮和表单事件。接入时先查看 [卡片消息格式](./a2ui.md) 和 [增强 Markdown](./api.md#增强-markdown)。默认 `ChatView` 只使用原生 Markdown。
+
+## 使用本地 HAR
+
+将 `core.har`、`genui.har` 和 `chat_ui.har` 放到宿主工程的 `libs/`。需要增强 Markdown 时再加入 `rich_markdown.har`。本地构建的包保留了模块间的源码相对路径，需要在宿主根目录的 `oh-package.json5` 中用 `overrides` 指向对应 HAR。
+
+```json5
+{
+  "dependencies": {
+    "@arkgenie/core": "file:./libs/core.har",
+    "@arkgenie/genui": "file:./libs/genui.har",
+    "@arkgenie/chat-ui": "file:./libs/chat_ui.har",
+    "@arkgenie/rich-markdown": "file:./libs/rich_markdown.har"
+  },
+  "overrides": {
+    "@arkgenie/core": "file:./libs/core.har",
+    "@arkgenie/genui": "file:./libs/genui.har",
+    "@arkgenie/chat-ui": "file:./libs/chat_ui.har"
+  }
+}
+```
+
+在 `entry/oh-package.json5` 的 `dependencies` 中使用同一组包，路径前缀改为 `file:../libs/`。仅用原生 Markdown 时，从两处 `dependencies` 删除 `@arkgenie/rich-markdown`，从根目录 `overrides` 删除 `@arkgenie/chat-ui`。在宿主根目录运行 `ohpm install` 后构建。
 
 ## 连接模型服务
 

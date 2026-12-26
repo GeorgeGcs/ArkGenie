@@ -8,6 +8,8 @@
 - `PreferencesSessionStore`：HarmonyOS Preferences 适配，支持合并写入、显式 `flush()`、分块快照及失败重试。参见 [持久化指南](./storage.md)。
 - `ChatEventBus`：发送、增量、完成、取消、错误和工具调用事件。
 
+`new MockTransport(intervalMs, reply)` 可传入 `(request: ChatRequest) => string` 生成离线回复。自定义文本每次发送至多 32 个 Unicode 码点，省略回调时保留内置示例。
+
 ### 发送接收结果与存储错误
 
 `send(text)` / `sendWithAttachments(text, attachments)` 返回 `boolean`：空白输入、正在生成或 `inputEnabled=false` 时返回 `false`，不接收消息；返回 `true` 表示已接收，不代表网络请求成功。原有不使用返回值的调用方式保持兼容。
@@ -57,8 +59,45 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 
 行内解析超过 131072 个 UTF-16 单元时按纯文本显示，嵌套样式深度限制为 16。流式未闭合的标记先原样显示，闭合后重新解析尾部。
 
+### 对话卡片
+
+`ChatView`、`MessageList` 和 `MessageBubble` 都提供以下选项。
+
+| 参数 | 默认值 | 用法 |
+| --- | --- | --- |
+| `enableCards` | `false` | 在助手回复中识别 `a2ui` 围栏和 `MessageContentType.CARD` |
+| `onCardAction` | 空回调 | 接收 `(messageId, action, controller)`，用本次回调的控制器更新卡片 |
+| `allowCardImage` | 全部拒绝 | 为 `Image` 组件审核 HTTPS 地址 |
+| `markdownBuilder` | `nativeMarkdown` | 同时用于助手正文和卡片中的 Markdown |
+| `showMessageActions` | `true` | 显示复制、转发等消息操作 |
+| `showFeedback` | `true` | 显示赞和踩 |
+
+原生 Markdown 支持只读任务列表和带对齐标记的表格。表格最多 24 列、1024 个单元格，超出的内容保留为文本。表格内的转义竖线和配对行内代码中的竖线不会拆列。需要可操作的清单时，使用 [卡片](./a2ui.md) 的 `CheckBox`。
+
+### 增强 Markdown
+
+宿主可额外依赖 `"@arkgenie/rich-markdown": "file:../rich-markdown"`。该模块使用 `@luvi/lv-markdown-in` 3.4.7 及其公式和高亮依赖。只用 `chat-ui` 时无需引入这些包。
+
+```ts
+import { ChatView, MarkdownRenderContext } from '@arkgenie/chat-ui';
+import { RichMarkdown } from '@arkgenie/rich-markdown';
+
+@Builder
+function richMarkdown(context: MarkdownRenderContext): void {
+  RichMarkdown({ content: context.content, theme: context.theme, onLink: context.onLink })
+}
+
+const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
+
+// 在已持有 ChatController 的页面 build() 中使用
+ChatView({ controller: this.controller, markdownBuilder: rich, enableCards: true })
+```
+
+增强模式开启后台解析、按需渲染和长代码折叠。HTML 网页预览和预览脚本关闭。Mermaid 默认为关闭，可通过 `enableMermaid` 打开严格模式。图片默认禁止，`RichMarkdown.allowImage` 只接收通过检查的 HTTPS 地址，与卡片的 `allowCardImage` 分开配置。遇到本地资源语法 `$rawfile(` 或渲染失败时回退到原生 Markdown，失败信息由 `onError(code, message)` 返回。
+
 ## GenUI
 
-- `A2uiParser` / `A2uiValidator`：解析并校验声明式消息。
+- `A2uiStream` 对分片文本分帧，`A2uiParser` / `A2uiValidator` 解析并校验消息。
+- `ChatContentParser` 由 `chat-ui` 导出，拆分对话中的 Markdown 和卡片。用法和限制见 [消息格式](./a2ui.md)。
 - `A2uiSurfaceStore`：应用 Surface 增量操作。
 - `A2uiRendererController` / `A2uiSurfaceView`：渲染目录中的组件并回传动作。

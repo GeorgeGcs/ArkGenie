@@ -1,8 +1,8 @@
 /** 引用和工具调用数据由宿主按消息 ID 提供。 */
 
+import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, ChatCardCache, AssistantContent } from './AssistantContent';
 import { Attachment, ChatMessage, MessageStatus } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
-import { MarkdownRenderer } from './MarkdownRenderer';
 
 export interface MessageReference {
   title: string;
@@ -19,10 +19,16 @@ export interface ToolCallItem {
 @ComponentV2
 export struct MessageBubble {
   @Require @Param message: ChatMessage;
+  @Param enableCards: boolean = false;
+  @Param allowCardImage: (url: string) => boolean = () => false;
+  @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
+  @Event onCardAction: CardActionHandler = () => {};
+  @Param cardCache: ChatCardCache = new ChatCardCache();
   @Param theme: ChatTheme = ChatTheme.default();
   @Param references: MessageReference[] = [];
   @Param toolCalls: ToolCallItem[] = [];
   @Param thinking: string = '';
+  @Param showMessageActions: boolean = true;
   @Param showFeedback: boolean = true;
   @Param feedback: string = '';
   @Event onRetry: (messageId: string) => void = () => {
@@ -53,13 +59,16 @@ export struct MessageBubble {
             .fontSize(this.theme.fontSize)
             .fontColor(this.theme.userTextColor)
             .textAlign(TextAlign.Start)
-            .width('100%')
         } else {
-          MarkdownRenderer({
-            onLink: (url: string) => this.onLink(this.message.id, url),
-            content: this.displayText(),
+          AssistantContent({
+            message: this.message,
             theme: this.theme,
-            renderMarkdown: true
+            enableCards: this.enableCards,
+            cardCache: this.cardCache,
+            allowCardImage: this.allowCardImage,
+            onCardAction: this.onCardAction,
+            markdownBuilder: this.markdownBuilder,
+            onLink: (url: string) => this.onLink(this.message.id, url)
           })
           if (this.message.status === MessageStatus.STREAMING) {
             Text('▍')
@@ -201,19 +210,19 @@ export struct MessageBubble {
           }
           .margin({ top: 3 })
         }
-        if (this.message.status === MessageStatus.DONE) {
+        if (this.message.status === MessageStatus.DONE && this.showMessageActions) {
           Row({ space: 12 }) {
             Text('复制')
               .fontSize(11)
-              .fontColor(this.theme.hintTextColor)
+              .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.hintTextColor)
               .onClick(() => this.onCopy(this.message.id, this.message.content))
             Text('转发')
               .fontSize(11)
-              .fontColor(this.theme.hintTextColor)
+              .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.hintTextColor)
               .onClick(() => this.onForward(this.message.id))
             Text('删除')
               .fontSize(11)
-              .fontColor(this.theme.errorColor)
+              .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.errorColor)
               .onClick(() => this.onDelete(this.message.id))
           }
           .margin({ top: 3 })
@@ -223,6 +232,7 @@ export struct MessageBubble {
       .padding({ left: 12, right: 12, top: 10, bottom: 10 })
       .backgroundColor(this.message.isUser ? this.theme.userBubbleColor : this.theme.assistantBubbleColor)
       .borderRadius(this.theme.bubbleRadius)
+      .width(this.message.isUser ? 'auto' : this.theme.bubbleMaxWidthPercent)
       .constraintSize({ maxWidth: this.theme.bubbleMaxWidthPercent })
 
       if (!this.message.isUser) {

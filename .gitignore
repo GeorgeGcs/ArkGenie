@@ -9,6 +9,7 @@
 **/build
 /.hvigor
 /.codex_tmp
+/rich-markdown/BuildProfile.ets
 .cxx
 /.clang-format
 /.test
