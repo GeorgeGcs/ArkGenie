@@ -3,10 +3,13 @@ import { A2uiAction, A2uiRendererController, A2uiSurfaceView } from '@arkgenie/g
 import { ChatTheme } from '../theme/ChatTheme';
 import { ChatContentParser, ChatContentPart } from './ChatContentParser';
 import { MarkdownRenderer } from './MarkdownRenderer';
+import { MarkdownPreview } from './MarkdownPreview';
 
 @ObservedV2
 export class MarkdownRenderContext {
   @Trace content: string = '';
+  @Trace preview: string = '';
+  @Trace streaming: boolean = false;
   @Trace theme: ChatTheme = ChatTheme.default();
   onLink: (url: string) => void = () => {};
 }
@@ -15,7 +18,7 @@ export type CardActionHandler = (messageId: string, action: A2uiAction, controll
 
 @Builder
 function renderNativeMarkdown(context: MarkdownRenderContext): void {
-  MarkdownRenderer({ content: context.content, theme: context.theme, onLink: context.onLink })
+  MarkdownRenderer({ content: context.preview, theme: context.theme, onLink: context.onLink })
 }
 
 export const nativeMarkdown: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(renderNativeMarkdown);
@@ -23,10 +26,12 @@ export const nativeMarkdown: WrappedBuilder<[MarkdownRenderContext]> = wrapBuild
 @ComponentV2
 struct MarkdownSlot {
   @Require @Param content: string;
+  @Param streaming: boolean = false;
   @Require @Param theme: ChatTheme;
   @Require @Param renderer: WrappedBuilder<[MarkdownRenderContext]>;
   @Event onLink: (url: string) => void = () => {};
   private context: MarkdownRenderContext = new MarkdownRenderContext();
+  private preview: MarkdownPreview = new MarkdownPreview();
   @Local private revision: number = 0;
 
   aboutToAppear(): void {
@@ -34,9 +39,11 @@ struct MarkdownSlot {
     this.updateText();
   }
 
-  @Monitor('content', 'theme')
+  @Monitor('content', 'theme', 'streaming')
   updateText(): void {
     this.context.content = this.content;
+    this.context.streaming = this.streaming;
+    this.context.preview = this.preview.render(this.content, this.streaming);
     this.context.theme = this.theme;
   }
 
@@ -135,7 +142,10 @@ export struct AssistantContent {
       if (this.message.status === MessageStatus.SENDING) {
         Text('正在思考…').fontSize(this.theme.fontSize).fontColor(this.theme.hintTextColor)
       } else if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
-        MarkdownSlot({ content: this.message.content, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder })
+        MarkdownSlot({
+          content: this.message.content, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
+          streaming: this.message.role === MessageRole.ASSISTANT && this.message.isStreaming
+        })
       } else {
         ForEach(this.segments, (segment: MessageSegment) => {
           if (segment.part.kind === 'card' && segment.part.controller) {
@@ -154,7 +164,10 @@ export struct AssistantContent {
               .fontColor(this.theme.codeTextColor).padding(8).width('100%')
               .backgroundColor(this.theme.codeBlockBackground).borderRadius(6)
           } else {
-            MarkdownSlot({ content: segment.part.text, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder })
+            MarkdownSlot({
+              content: segment.part.text, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
+              streaming: this.message.isStreaming && segment === this.segments[this.segments.length - 1]
+            })
           }
         }, (segment: MessageSegment, index: number) => index + '-' + segment.part.id + '-' + segment.part.ready)
       }

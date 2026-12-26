@@ -210,7 +210,12 @@ test('ArkUI forwards the current surface and the list item scope on all interact
     assert.match(action, /componentId:\s*item.node\.id\s*,/);
   }
   assert.match(source, /this\.controller\.press\(this\.surfaceId, item\.node\.id, item\.scope\)/);
-  assert.equal((source.match(/this\.controller\.changeValue\(this\.surfaceId, item\.node\.id, value, item\.scope\)/g) || []).length, 3);
+  const writes = [...source.matchAll(/(?:this\.)?controller\.changeValue\((.+)\);/g)].map(m => m[1]);
+  assert.equal(writes.length,5);
+  for (const args of writes) {
+    assert.match(args,/^(?:this\.surfaceId|id), item\.node\.id, (?:value|picker\.encode\(bounded\)), item\.scope$/);
+  }
+  assert.match(source,/this\.controller !== controller \|\| id !== this\.surfaceId \|\| version !== controller\.version/);
 });
 
 test('A2uiAction type contract requires surfaceId (TypeScript AST, not ArkTS compilation)', () => {

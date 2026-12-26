@@ -53,6 +53,7 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 | `Text`、`Markdown` | 分别使用 `text` 和 `content`。卡片内 Markdown 复用聊天渲染器 |
 | `Button` | `child` 或 `text` 指定内容，`action.event` 或 `action.functionCall` 指定动作，`enabled` 控制可用性 |
 | `TextField`、`CheckBox`、`Slider` | `value` 绑定字符串、布尔值或数值。输入先回写，再发送事件 |
+| `DateTimeInput` | `enableDate` 与 `enableTime` 至少打开一项。`value` 使用 ISO 日期、时间或日期时间字符串，可绑定 `min` 和 `max` |
 | `ChoicePicker` | `options` 中每项含 `label` 和 `value`。`variant: "multipleSelection"` 启用多选 |
 | `Tabs` | `tabs` 中每项含 `title` 和 `child`，`selectedIndex` 从 0 开始 |
 | `Table` | `columns` 为字符串数组，`rows` 为等宽字符串行。最多 24 列、1024 个单元格，含表头 |
@@ -60,7 +61,70 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 
 列表模板 `{"componentId":"item","path":"/items"}` 按数组逐项展开。`{"path":"name"}` 读取当前项的 `name`，`.` 代表当前值，`../` 可访问上一级路径。以 `/` 开头的属性路径始终从卡片数据根读取。绑定路径使用 JSON Pointer 转义。
 
-`Text.text` 支持 `formatString`、`formatNumber`、`formatCurrency` 和 `pluralize` 的本地格式化子集。`formatString` 只插入形如 `${/name}` 的绝对路径标量。`styles` 支持常用的颜色、字号、间距、内边距、圆角和布局权重。沿用 AGenUI 的鸿蒙尺寸换算，数字和 `px` 按一半转换，`36px` 对应字号 18。`vp`、`fp` 和布局权重不缩放。
+`Text.text` 支持 `formatString`、`formatDate`、`formatNumber`、`formatCurrency` 和 `pluralize`。`formatString` 可插入绝对路径 `${/name}` 或当前行的相对路径 `${name}`，也可用一层内置格式化调用，见下文。`styles` 支持常用的颜色、字号、间距、内边距、圆角和布局权重。沿用 AGenUI 的鸿蒙尺寸换算，数字和 `px` 按一半转换，`36px` 对应字号 18。`vp`、`fp` 和布局权重不缩放。
+
+### 表单校验和事件
+
+`TextField`、`CheckBox`、`Slider`、`ChoicePicker`、`DateTimeInput` 和 `Button` 都可声明 `checks`。每条规则包含 `condition` 和 `message`，按顺序显示第一条未通过的提示。输入变更先回写，便于使用新值做校验和更新其他组件。`TextField` 设置 `variant: "obscured"` 时使用密码输入模式，宿主仍需保护原始输入。
+
+**按钮只检查自身声明的条件。** 提交时必须满足的规则应写进按钮的 `checks`。校验未通过时，卡片显示提示并阻止本次事件。下面的按钮要求昵称长度合规，且用户已经勾选说明。
+
+```json
+{
+  "id": "submit",
+  "component": "Button",
+  "child": "label",
+  "checks": [
+    {
+      "condition": { "call": "length", "args": { "value": { "path": "/name" }, "min": 2, "max": 12 } },
+      "message": "请填写 2 至 12 个字符的昵称"
+    },
+    { "condition": { "path": "/agreed" }, "message": "请先勾选已阅读集合说明" }
+  ],
+  "action": { "event": { "name": "hike.signup", "context": { "name": { "path": "/name" } } } }
+}
+```
+
+- `required` 检查值是否存在。空字符串、空数组、空对象和空值都不通过。`false` 与 `0` 都算有值，要求勾选时直接使用布尔路径。
+- `length` 按 Unicode 码点计数。`numeric` 支持有限数字和十进制数字字符串。两者都可设置包含边界的 `min` 与 `max`。`email` 检查常见邮箱格式。
+- `and` 和 `or` 接收 `args.values` 数组，`not` 接收 `args.value`。字段校验省略 `args.value` 时取字段当前值。按钮规则中的值需要显式提供。
+- 每个控件最多 16 条规则、64 个条件节点，每层逻辑组合接受 2 至 16 个子条件，嵌套深度最多 6。列表模板里的相对路径和错误提示按行区分。`validationError(surfaceId, componentId, scope, true)` 只返回已操作控件的提示，末参数默认 `false`。
+- `A2uiClient.capabilities()` 返回当前目录。可以把 `A2uiClient.instruction(['hike.signup'])` 作为模型指令的一部分。指定的事件名只约束提示文本，业务层仍需核对动作来源和参数。
+
+```ts
+import { A2uiAction, A2uiActionType, A2uiClient } from '@arkgenie/genui';
+
+function signupEvent(action: A2uiAction): string | undefined {
+  if (action.type !== A2uiActionType.PRESS || action.name !== 'hike.signup' ||
+    action.surfaceId !== 'signup' || action.componentId !== 'submit') {
+    return undefined;
+  }
+  const message = A2uiClient.actionMessage(action);
+  const name = message.action.context['name'];
+  if (typeof name !== 'string' || name.trim().length === 0) { return undefined; }
+  message.action.context = { 'name': name.trim() };
+  return JSON.stringify(message);
+}
+```
+
+`actionMessage` 将具名 `press` 编码为 v0.9 客户端事件，字段含 `name`、`surfaceId`、`sourceComponentId`、ISO 时间戳和已解析的 `context`。仅复制按钮声明的上下文。发送前应按业务规则筛选字段并重新校验。`change` 和 `functionRequest` 留在本地处理，库没有内置提交请求。
+
+### 日期和格式化
+
+`DateTimeInput` 的日期、纯时间和组合模式分别使用 `2027-01-02`、`16:00` 和 `2027-01-02T08:30:00`。未选择时用空字符串，界面精确到分钟。`min` 和 `max` 与控件使用相同模式。组合模式保留原值中的 `Z` 或数字偏移，按输入的钟面时间显示，不跨时区换算。`formatDate` 可使用 `yyyy-MM-dd HH:mm`、`E, MMM d` 等模式，月份和星期名称为英文。
+
+```json
+{
+  "id": "summary",
+  "component": "Text",
+  "text": {
+    "call": "formatString",
+    "args": { "value": "${formatDate(value: ${/start}, format: 'M 月 d 日 HH:mm')} 集合，${/end} 返程" }
+  }
+}
+```
+
+模板最长 8192 个 UTF-16 单元、最多 64 处插值，输出最多 16384 个单元。内置调用的 `value` 使用路径绑定。校验和格式化均不执行任意脚本或自定义正则。暂不支持 `Modal`、音视频播放器与自定义网格。
 
 ### 分片与降级
 

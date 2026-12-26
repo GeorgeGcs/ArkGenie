@@ -7,6 +7,25 @@
 
 import { MarkdownTable, MarkdownTableParser } from './MarkdownTable';
 
+// ArkMark MarkdownParser.isThematicBreak / stripHeadingTail, Apache-2.0.
+function thematicBreak(line: string): boolean {
+  const marker = line[0];
+  if (marker !== '-' && marker !== '*' && marker !== '_') { return false; }
+  let count = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (line[i] === marker) { count++; }
+    else if (line[i] !== ' ' && line[i] !== '\t') { return false; }
+  }
+  return count >= 3;
+}
+
+function headingText(text: string): string {
+  let end = text.length;
+  while (end > 0 && text[end - 1] === '#') { end--; }
+  if (end === 0) { return ''; }
+  return end < text.length && /[ \t]/.test(text[end - 1]) ? text.slice(0, end).trimEnd() : text;
+}
+
 export interface MarkdownBlock {
   id: string;
   offset: number;
@@ -41,7 +60,7 @@ export class StreamingMarkdownParser {
       const previous = tail[keep - 1];
       const last = tail[keep];
       const lineEnd = normalized.indexOf('\n', last.offset);
-      const openMarker = last.kind === 'code' && lineEnd < 0;
+      const openMarker = (last.kind === 'code' || last.kind === 'divider' || last.kind === 'list') && lineEnd < 0;
       const openDelimiter = last.kind === 'table' && normalized.indexOf('\n', lineEnd + 1) < 0;
       if (previous.kind === 'table' || (previous.kind === 'paragraph' && (openMarker || openDelimiter))) { keep--; }
       this.committed = this.committed.concat(tail.slice(0, keep));
@@ -112,7 +131,19 @@ export class StreamingMarkdownParser {
       const headingMatch: RegExpMatchArray | null = trimmed.match(/^(#{1,6})\s+(.+)$/);
       if (headingMatch !== null) {
         flushParagraph();
-        result.push({ id: String(lineStart), offset: lineStart, kind: 'heading', text: headingMatch[2], level: headingMatch[1].length, language: '' });
+        result.push({ id: String(lineStart), offset: lineStart, kind: 'heading',
+          text: headingText(headingMatch[2]), level: headingMatch[1].length, language: '' });
+        continue;
+      }
+      if (paragraph.length && /^ {0,3}(?:=+|-+)[ \t]*$/.test(line)) {
+        result.push({ id: String(paragraphStart), offset: paragraphStart, kind: 'heading',
+          text: paragraph.join('\n'), level: trimmed[0] === '=' ? 1 : 2, language: '' });
+        paragraph = [];
+        continue;
+      }
+      if (thematicBreak(trimmed)) {
+        flushParagraph();
+        result.push({ id: String(lineStart), offset: lineStart, kind: 'divider', text: '', level: 0, language: '' });
         continue;
       }
       const quoteMatch: RegExpMatchArray | null = trimmed.match(/^>\s?(.*)$/);

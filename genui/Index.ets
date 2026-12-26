@@ -15,6 +15,7 @@ export {
   ComponentCatalog
 } from './src/main/ets/model/A2uiMessage';
 export { A2uiRendererController } from './src/main/ets/A2uiRendererController';
+export { A2uiClient, A2uiCapabilities, A2uiClientAction, A2uiClientMessage } from './src/main/ets/A2uiClient';
 export { A2uiSurfaceView } from './src/main/ets/A2uiRenderer';
 export { A2uiLayout, A2uiInstance } from './src/main/ets/model/A2uiLayout';
 export { A2uiOption } from './src/main/ets/model/A2uiChoices';

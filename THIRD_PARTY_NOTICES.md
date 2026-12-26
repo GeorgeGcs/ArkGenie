@@ -34,6 +34,14 @@
 
 `MarkdownTable.ets` adapts the cell splitting, alignment and task marker rules from `markdown/src/main/ets/parser/MarkdownParser.ets`. The native parser handles escaped separators and matching code spans, limits cell counts and rechecks incomplete table delimiters during streaming.
 
+`StreamingMarkdownParser.ets` and `MarkdownInlineParser.ets` also adapt ArkMark's thematic break, heading suffix and strikethrough rules to streamed blocks and native spans.
+
+## Streamdown / remend
+
+[remend 1.5.3](https://github.com/vercel/streamdown/tree/3cb4202e9ee92632a9b3e986fb8cfb0639403bd1/packages/remend), Copyright 2023 Vercel, Inc., is distributed under [Apache-2.0](LICENSE). The [upstream notice](chat-ui/src/main/resources/rawfile/third_party/Streamdown.LICENSE) is included in `chat-ui`.
+
+`MarkdownPreview.ets` adapts the inline code, emphasis and text-only link handlers. It limits completion to the active line, consults the existing block parser and restores the source when streaming ends.
+
 ## lv-markdown-in
 
 The optional `rich-markdown` module uses the published [@luvi/lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in) package, version `3.4.7`. The renderer and its dependencies are installed by OHPM. The following license files are included in the module.
@@ -53,8 +61,17 @@ The optional `rich-markdown` module uses the published [@luvi/lv-markdown-in](ht
 | --- | --- |
 | `agenui_protocol_stream_extractor.cpp` | Incremental JSON framing in `A2uiStream`, with limits on size, depth and frame count |
 | `agenui_edge_insets_parser.cpp` and `a2ui_unit_utils.h` | Bounded padding shorthand and HarmonyOS design-unit conversion in `A2uiV09` |
-| `agenui_data_model.cpp` and `agenui_data_binding_data_value.cpp` | Root merging and relative template paths in `A2uiDataModel` and `A2uiV09` |
+| `agenui_data_model.cpp` and `agenui_data_binding_data_value.cpp` | Root merging and relative template paths in `A2uiDataModel` and `A2uiBinding` |
 | `agenui_data_value_parser.cpp` and `core/src/function_call/builtins/` | Pointer interpolation and local number, currency and plural formatting in `A2uiTextFormat` |
 | `choicepicker_component_utils.h` | Single and multiple selection in `A2uiChoices` |
 
 The upstream native SDK, its third-party binaries and its sample data are not redistributed. The optional [compatibility check](tests/README.md) reads a separate checkout.
+
+## A2UIRender
+
+[A2UIRender](https://gitcode.com/GenerativeUI/A2UIRender), revision `4c1a9f8988797ec7b21a3f0f5a09d26217434745`, Copyright (c) 2026 Huawei Device Co., Ltd., is licensed under [Apache-2.0](genui/src/main/resources/rawfile/third_party/A2UIRender.LICENSE).
+
+- `A2uiChecks` adapts `ChecksEngine` and built-in validators to bounded, locally evaluated ArkTS conditions. String lengths count Unicode code points.
+- `A2uiTextFormat` and `A2uiDateFormat` adapt `NativeFormatStringFunction` and `NativeFormatDateFunction` with a fixed set of formatters and per-row bindings.
+- `A2uiDateTime` and the native date and time controls in `A2uiRenderer` adapt `CustomDateTimeInput`. The controls preserve wall time to the minute and check the range before writing.
+- `A2uiClient` uses the catalog and instruction pattern from `CapabilitiesCore` and `promptBuilder`. It constructs events following the [A2UI v0.9 client message schema](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/specification/v0_9/json/client_to_server.json). The reference examples and schema stay in a separate checkout.

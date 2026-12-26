@@ -2,6 +2,7 @@
 
 import { ChatTheme } from '../theme/ChatTheme';
 import { MarkdownInlineView } from './MarkdownInlineView';
+import { MarkdownCodeBlock } from './MarkdownCodeBlock';
 import { MarkdownTable } from './MarkdownTable';
 import { MarkdownBlock, StreamingMarkdownParser } from './StreamingMarkdownParser';
 export { MarkdownBlock } from './StreamingMarkdownParser';
@@ -62,19 +63,13 @@ export struct MarkdownRenderer {
           if (block.kind === 'table' && block.table) {
             this.tableView(block.table as MarkdownTable)
           } else if (block.kind === 'code') {
-            Text(block.text)
-              .fontSize(this.theme.fontSize)
-              .fontColor(this.theme.codeTextColor)
-              .fontFamily('monospace')
-              .textAlign(TextAlign.Start)
-              .width('100%')
-              .padding({ left: 10, right: 10, top: 8, bottom: 8 })
-              .backgroundColor(this.theme.codeBlockBackground)
-              .borderRadius(6)
+            MarkdownCodeBlock({ content: block.text, language: block.language, theme: this.theme, closed: block.closed === true })
+          } else if (block.kind === 'divider') {
+            Divider().color(this.theme.hintTextColor).strokeWidth(0.5).margin({ top: 6, bottom: 6 })
           } else if (block.kind === 'heading') {
             MarkdownInlineView({
               content: block.text, theme: this.theme,
-              textSize: 18,
+              textSize: Math.max(16, 24 - 2 * (block.level - 1)),
               color: this.theme.assistantTextColor,
               bold: true,
               onLink: (url: string) => this.onLink(url)

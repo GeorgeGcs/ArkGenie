@@ -37,3 +37,30 @@ node tests/verify-agenui.cjs ../AGenUI
 ```
 
 脚本从 `samples/protocols` 读取 12 个场景，从 Playground 读取 16 个组件示例，另检查数据先到、输入框和复选框同步 3 个交互样例。它会解析分片、展开组件树、读取属性并触发本地事件。界面布局和触摸操作可在模拟器中按[快速开始](../docs/guide/quick-start.md)复测。
+
+`markdown-preview.test.cjs` 覆盖临时补齐、取消后恢复、链接边界、标题、分隔线、算式和删除线。`form.test.cjs` 验证表单提示、嵌套列表、事件和模型指令。`card-time.test.cjs` 验证日期范围、分钟精度、时区、模板与格式化。
+
+## A2UI 官方样例
+
+在仓库外检出 [A2UI 参考版本](https://github.com/a2ui-project/a2ui/tree/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/examples)，在 ArkGenie 根目录执行下列命令。脚本只触发本地动作，标准输出是可独立校验的事件 JSON。
+
+```sh
+node -e "require('fs').mkdirSync('build',{recursive:true})"
+node tests/verify-a2ui.cjs ../a2ui > build/actions.json
+```
+
+脚本逐份检查 v0.9 Basic 目录。39 份示例可分片解析、展开组件树并读取绑定。另有 5 份明确校验拒绝原因，涉及自定义正则、`Modal`、自定义原生网格和音视频组件。额外检查登录校验、按钮上下文、列表定价、活动日期、航班时间和邀请函更新。这个统计只覆盖协议与本地交互，未逐个比对系统界面。
+
+可在安装了 `jsonschema[format]` 的 Python 环境中用官方 Schema 校验上述事件。
+
+```python
+from pathlib import Path
+import json
+from jsonschema import Draft202012Validator, FormatChecker
+
+schema = Path('../a2ui/specification/v0_9/json/client_to_server.json')
+validator = Draft202012Validator(json.loads(schema.read_text(encoding='utf-8')), format_checker=FormatChecker())
+events = json.loads(Path('build/actions.json').read_text(encoding='utf-8-sig'))
+for event in events:
+    validator.validate(event)
+```

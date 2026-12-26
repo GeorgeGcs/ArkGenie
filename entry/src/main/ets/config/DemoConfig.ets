@@ -14,7 +14,7 @@ export class DemoConfig {
     if (DemoConfig.useMock || DemoConfig.apiKey.trim().length === 0) {
       const read = (name: string): string => util.TextDecoder.create('utf-8')
         .decodeToString(context.resourceManager.getRawFileContentSync('cards/' + name + '.json'));
-      const replies = new DemoReplies(read('packing'), read('train'), read('route'));
+      const replies = new DemoReplies(read('packing'), read('train'), read('route'), read('signup'), read('schedule'));
       return new MockTransport(30, (request: ChatRequest) => replies.reply(request));
     }
     return new OpenAiCompatibleProvider({

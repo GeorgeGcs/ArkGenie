@@ -4,8 +4,8 @@ import {
 } from './model/A2uiMessage';
 import { A2uiBinding } from './model/JsonPointer';
 import { A2uiLayout, A2uiInstance } from './model/A2uiLayout';
+import { A2uiDateTime } from './model/A2uiDateTime';
 import { A2uiDataModel } from './model/A2uiDataModel';
-import { A2uiV09 } from './model/A2uiV09';
 import { A2uiChoices, A2uiOption } from './model/A2uiChoices';
 
 @ObservedV2
@@ -78,13 +78,28 @@ export class A2uiRendererController {
     return this.changeValue(surfaceId, componentId, value, scope);
   }
 
+  validationError(surfaceId: string, componentId: string, scope: string = '', touchedOnly: boolean = false): string {
+    const surface = this.store.get(surfaceId);
+    const layout = surface?.layout;
+    const item = layout?.input(componentId, scope) ?? layout?.button(componentId, scope);
+    if (!surface || !item?.node.checks || (touchedOnly && !item.touched)) { return ''; }
+    return item.node.checks.firstError((value: Object): Object | undefined =>
+      A2uiLayout.resolve(value, surface.data, scope), this.resolve(surfaceId, componentId, 'value', scope));
+  }
+
   press(surfaceId: string, componentId: string, scope: string = ''): void {
     const surface = this.store.get(surfaceId);
     const node = surface?.components.get(componentId);
     if (!surface || !node || node.type !== 'button') { return; }
-    if (surface.layout && !surface.layout.hasButton(componentId, scope)) { return; }
+    const button = surface.layout?.button(componentId, scope);
+    if (surface.layout && !button) { return; }
     const enabled = node.props.get('enabled');
     if (enabled !== undefined && A2uiLayout.resolve(enabled, surface.data, scope) !== true) { return; }
+    if (button && this.validationError(surfaceId, componentId, scope)) {
+      button.touched = true;
+      this.version++;
+      return;
+    }
     const name = this.resolve(surfaceId, componentId, 'action', scope) ?? componentId;
     if (typeof name !== 'string' || name.trim() === '') { return; }
     const action: A2uiAction = { type: node.props.get('request') === true ?
@@ -103,22 +118,30 @@ export class A2uiRendererController {
     this.emitAction(action);
   }
 
+  picker(surfaceId: string, componentId: string, scope: string = ''): A2uiDateTime | undefined {
+    const surface = this.surface(surfaceId);
+    const item = surface?.layout?.input(componentId, scope);
+    if (!surface || item?.node.type !== 'dateTime') { return undefined; }
+    return A2uiLayout.picker(item.node, surface.data, scope, item.input);
+  }
+
   changeValue(surfaceId: string, componentId: string, value: Object, scope: string = ''): string[] {
     const surface = this.store.get(surfaceId);
     const node = surface?.components.get(componentId);
     const item = surface?.layout?.input(componentId, scope);
-    if (!node || !['input', 'checkbox', 'slider', 'choicePicker', 'tabs'].includes(node.type) ||
+    if (!node || !['input', 'dateTime', 'checkbox', 'slider', 'choicePicker', 'tabs'].includes(node.type) ||
       (surface?.layout && !item)) { return ['Input component does not exist']; }
     if ((node.type === 'checkbox' && typeof value !== 'boolean') ||
       (node.type === 'slider' && (typeof value !== 'number' || !Number.isFinite(value))) ||
       (node.type === 'input' && (typeof value !== 'string' || value.length > 1048576)) ||
+      (node.type === 'dateTime' && !this.picker(surfaceId, componentId, scope)?.accepts(value)) ||
       (node.type === 'choicePicker' && !A2uiChoices.valid(value)) ||
       (node.type === 'tabs' && (typeof value !== 'number' || !Number.isInteger(value) ||
         value < 0 || value >= (node.options?.length ?? 0)))) { return ['Invalid input value']; }
     const binding = A2uiBinding.path(node.props.get('value'));
     if (binding !== undefined) {
       try {
-        const path = A2uiV09.pointer(binding, scope);
+        const path = A2uiBinding.pointer(binding, scope);
         const errors = this.apply({ op: A2uiOp.UPDATE_DATA, surfaceId, path, value });
         if (errors.length > 0) { return errors; }
       } catch (e) { return [(e as Error).message]; }
@@ -126,6 +149,7 @@ export class A2uiRendererController {
       item.input = Array.isArray(value) ? (value as string[]).slice() : value;
       this.version++;
     }
+    if (item) { item.touched = true; }
     const action: A2uiAction = { type: A2uiActionType.CHANGE, surfaceId, componentId, value };
     if (scope) { action.scope = scope; }
     this.emitAction(action);

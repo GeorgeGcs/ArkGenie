@@ -1,12 +1,35 @@
 import { ChatRequest } from '@arkgenie/core';
-import { A2uiAction, A2uiActionType, A2uiOp, A2uiRendererController } from '@arkgenie/genui';
+import { A2uiAction, A2uiActionType, A2uiClient, A2uiOp, A2uiRendererController } from '@arkgenie/genui';
 
 const MARKDOWN: string = '### 周六徒步安排\n\n' +
-  '| 时段 | 路段 | 里程 |\n| :--- | :--- | ---: |\n' +
-  '| 上午 | 东湖绿道 | 6 km |\n| 下午 | 磨山 | 4 km |\n\n' +
+  '| 徒步路段 | 里程 |\n| :--- | ---: |\n' +
+  '| 上午 · 东湖绿道 | 6 km |\n| 下午 · 磨山 | 4 km |\n\n' +
   '- [x] 确认集合地点\n- [ ] 检查天气预报\n\n' +
   '按每小时 **4 公里** 估算，步行时间为 $t = 10 / 4 = 2.5$ 小时。\n\n' +
   '```typescript\nconst hours = (6 + 4) / 4;\n```';
+
+const CODE_SAMPLE: string = [
+  '### 估算徒步时间', '', '```typescript',
+  'interface Stage {',
+  '  name: string;',
+  '  km: number;',
+  '}', '',
+  'const route: Stage[] = [',
+  '  { name: "东湖绿道", km: 6 },',
+  '  { name: "磨山", km: 4 }',
+  '];', '',
+  'function hours(kph: number) {',
+  '  let km = 0;',
+  '  for (const stage of route) {',
+  '    km += stage.km;',
+  '  }',
+  '  if (kph <= 0) {',
+  '    throw new Error("速度必须大于零");',
+  '  }',
+  '  return km / kph;',
+  '}', '',
+  'console.info(hours(4));', '```'
+].join('\n');
 
 function frames(json: string): string {
   const commands = JSON.parse(json) as Object[];
@@ -17,15 +40,23 @@ export class DemoReplies {
   private packing: string;
   private train: string;
   private route: string;
+  private signup: string;
+  private schedule: string;
 
-  constructor(packing: string, train: string, route: string) {
+  constructor(packing: string, train: string, route: string, signup: string = '', schedule: string = '') {
     this.packing = frames(packing);
     this.train = frames(train);
     this.route = frames(route);
+    this.signup = signup ? frames(signup) : '';
+    this.schedule = schedule ? frames(schedule) : '';
   }
 
   reply(request: ChatRequest): string {
     const prompt = request.messages[request.messages.length - 1]?.content ?? '';
+    if (/报名|参加/.test(prompt) && this.signup) { return this.signup; }
+    if (/集合时间|选择日期/.test(prompt) && this.schedule) { return this.schedule; }
+    if (/双卡片/.test(prompt)) { return this.packing + '\n\n' + this.train; }
+    if (/长代码/.test(prompt)) { return CODE_SAMPLE; }
     if (/路线|对比/.test(prompt)) { return this.route; }
     if (/车次|车票|高铁|长沙/.test(prompt)) {
       return '这里有两班武汉到长沙的高铁可选。\n\n' + this.train + '\n\n以上为本地示例，不会订票。';
@@ -40,6 +71,27 @@ export class DemoReplies {
     const id = action.surfaceId;
     const surface = controller.surface(id);
     if (!surface) { return; }
+    if (id === 'signup') {
+      if (action.type === A2uiActionType.CHANGE) {
+        if (surface.data['status'] !== '本地演示，信息仅在本机处理。') {
+          controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, path: '/status', value: '本地演示，信息仅在本机处理。' });
+        }
+        return;
+      }
+      if (action.type !== A2uiActionType.PRESS || action.name !== 'hike.signup' || action.componentId !== 'submit') {
+        return;
+      }
+      const context = A2uiClient.actionMessage(action).action.context;
+      const name = context['name'];
+      const slot = context['slot'];
+      if (typeof name !== 'string' || context['agreed'] !== true ||
+        (slot !== 'morning' && slot !== 'afternoon')) { return; }
+      const length = Array.from(name.trim()).length;
+      const status = length < 2 || length > 12 ? '昵称去掉首尾空格后须为 2 至 12 个字符' :
+        '已确认 · ' + name.trim() + ' · ' + (slot === 'morning' ? '上午 08:00' : '下午 14:00');
+      controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, path: '/status', value: status });
+      return;
+    }
     if (id === 'route' && action.name === 'route.plan' && action.type === A2uiActionType.PRESS) {
       const prefs = action.context?.['prefs'];
       if (!Array.isArray(prefs)) { return; }

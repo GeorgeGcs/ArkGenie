@@ -1,3 +1,4 @@
+import { A2uiDateTime } from './model/A2uiDateTime';
 import { A2uiActionType } from './model/A2uiMessage';
 import { A2uiChoices, A2uiOption } from './model/A2uiChoices';
 import { A2uiInstance } from './model/A2uiLayout';
@@ -7,6 +8,49 @@ const ICONS: Map<string, string> = new Map<string, string>([
   ['check', '✓'], ['info', 'ⓘ'], ['send', '➤'], ['map-pin', '⌖'], ['user', '♙'],
   ['star', '★'], ['heart', '♥'], ['favorite', '♥'], ['clock', '◷'], ['arrow-right', '→'], ['chevron-right', '›']
 ]);
+
+// TimePickerDialog also displays a date. Use the native inline clock when
+// the card only binds a time of day.
+@ComponentV2
+struct A2uiTimeField {
+  @Require @Param picker: A2uiDateTime;
+  @Event onPick: (value: string) => void = () => {};
+  @Local private editing: boolean = false;
+  private draft: string = '';
+
+  @Monitor('picker')
+  reset(): void {
+    this.editing = false;
+  }
+
+  build() {
+    Column({ space: 4 }) {
+      if (this.editing) {
+        TimePicker({ start: this.picker.start, end: this.picker.end, selected: this.picker.selected })
+          .useMilitaryTime(true).loop(false).height(144).width('100%')
+          .onChange((value: TimePickerResult) => {
+            this.draft = this.picker.encode(new Date(2000, 0, 1, value.hour, value.minute));
+          })
+        Row({ space: 8 }) {
+          Button('取消').layoutWeight(1).fontSize(14).fontColor('#225ABE').backgroundColor('#EDF4FF')
+            .onClick(() => { this.editing = false; })
+          Button('确定').layoutWeight(1).fontSize(14).backgroundColor('#225ABE')
+            .onClick(() => {
+              this.editing = false;
+              this.onPick(this.draft);
+            })
+        }.width('100%')
+      } else {
+        Button(this.picker.label, { type: ButtonType.Normal })
+          .width('100%').fontColor('#225ABE').backgroundColor('#EDF4FF').borderRadius(12).fontSize(14)
+          .onClick(() => {
+            this.draft = this.picker.encode(this.picker.selected);
+            this.editing = true;
+          })
+      }
+    }.width('100%')
+  }
+}
 
 @ComponentV2
 export struct A2uiSurfaceView {
@@ -98,6 +142,7 @@ export struct A2uiSurfaceView {
       .backgroundColor(item.node.style?.background ?? '#0A59F7')
       .enabled(item.node.props.get('enabled') === undefined || this.prop(item, 'enabled') === true)
       .onClick(() => this.controller.press(this.surfaceId, item.node.id, item.scope))
+      this.validationHint(item)
     } else if (item.node.type === 'buttonGroup' || item.node.type === 'row') {
       Row({ space: item.node.style?.gap ?? this.boundedValue(item, 'gap', 8, 48) }) {
         ForEach(item.children, (child: A2uiInstance) => {
@@ -144,8 +189,10 @@ export struct A2uiSurfaceView {
       .borderRadius(item.node.style?.radius ?? (item.node.type === 'column' ? 0 : 12))
     } else if (item.node.type === 'input' || item.node.type === 'checkbox' || item.node.type === 'slider') {
       this.input(item)
+      this.validationHint(item)
     } else if (item.node.type === 'tabs' || item.node.type === 'choicePicker') {
       this.options(item)
+      this.validationHint(item)
     } else if (item.node.type === 'table' && item.node.table) {
       this.dataTable(item.node.table)
     } else if (item.node.type === 'list') {
@@ -195,6 +242,25 @@ export struct A2uiSurfaceView {
       }
     } else if (item.node.type === 'spacer') {
       Blank().height(this.boundedValue(item, 'height', 8, 128))
+    } else if (item.node.type === 'dateTime') {
+      Column({ space: 4 }) {
+        if (this.text(item, 'label')) {
+          Text(this.text(item, 'label')).fontSize(13).fontColor('#566679')
+        }
+        if (item.node.props.get('enableDate') === true) {
+          Button(this.picker(item).label, { type: ButtonType.Normal })
+            .width('100%').fontColor('#225ABE').backgroundColor('#EDF4FF').borderRadius(12).fontSize(14)
+            .onClick(() => { this.openDatePicker(item); })
+        } else {
+          A2uiTimeField({
+            picker: this.picker(item),
+            onPick: (value: string) => {
+              this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope);
+            }
+          })
+        }
+        this.validationHint(item)
+      }.width('100%').alignItems(HorizontalAlign.Start)
     } else if (item.node.type === 'datePicker') {
       Text(this.text(item, 'value', '选择日期')).padding(10)
         .onClick(() => this.controller.emitAction({
@@ -213,6 +279,41 @@ export struct A2uiSurfaceView {
   }
 
   @Builder
+  validationHint(item: A2uiInstance): void {
+    if (item.node.checks && this.errorMessage(item)) {
+      Text(this.errorMessage(item))
+        .fontColor('#B42121').fontSize(13).width('100%')
+    }
+  }
+
+  private picker(item: A2uiInstance): A2uiDateTime {
+    const version = this.controller.version;
+    return this.controller.picker(this.surfaceId, item.node.id, item.scope) ?? new A2uiDateTime(false, true);
+  }
+
+  private openDatePicker(item: A2uiInstance): void {
+    const controller = this.controller;
+    const id = this.surfaceId;
+    const picker = controller.picker(id, item.node.id, item.scope);
+    if (!picker) { return; }
+    const version = controller.version;
+    const apply = (value: Date): void => {
+      if (this.controller !== controller || id !== this.surfaceId || version !== controller.version) { return; }
+      const bounded = value < picker.start ? picker.start : (value > picker.end ? picker.end : value);
+      controller.changeValue(id, item.node.id, picker.encode(bounded), item.scope);
+    };
+    this.getUIContext().showDatePickerDialog({
+      start: picker.start, end: picker.end, selected: picker.selected, useMilitaryTime: true,
+      showTime: picker.time, onDateAccept: apply
+    });
+  }
+
+  private errorMessage(item: A2uiInstance): string {
+    const version = this.controller.version;
+    return this.controller.validationError(this.surfaceId, item.node.id, item.scope, true);
+  }
+
+  @Builder
   input(item: A2uiInstance): void {
     if (item.node.type === 'checkbox') {
       Row({ space: 6 }) {
@@ -228,6 +329,7 @@ export struct A2uiSurfaceView {
         if (item.node.type === 'input') {
           TextInput({ text: this.text(item, 'value'), placeholder: this.text(item, 'placeholder') })
             .width('100%')
+            .type(this.prop(item, 'obscured') === true ? InputType.Password : InputType.Normal)
             .onChange((value: string) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
         } else {
           Slider({

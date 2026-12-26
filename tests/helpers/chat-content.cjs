@@ -5,6 +5,7 @@ function loadChatContent(clock = globalThis) {
   const genui = {
     ...load('genui/src/main/ets/model/A2uiMessage.ets'),
     ...load('genui/src/main/ets/model/A2uiStream.ets'),
+    ...load('genui/src/main/ets/A2uiClient.ets'),
     ...load('genui/src/main/ets/A2uiRendererController.ets')
   };
   const withGenui = createLoader({clock, mocks: {'@arkgenie/genui': genui}});

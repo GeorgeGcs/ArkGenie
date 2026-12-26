@@ -1,43 +1,49 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.0] - 2026-12-27
+
+### Added
+- Markdown 流式预览可临时补齐行内代码、强调和删除线，链接未收齐时只显示文字。原生代码块增加复制和长代码折叠。
+- 动态卡片增加表单校验、密码遮罩、日期时间选择、列表内格式化和 `A2uiClient` 事件编码。
+- 示例应用可离线体验报名校验、时间回写、双卡片和长代码。README 增加手机模拟器实拍。
+- 新增发行脚本，校验四个 Release HAR 和示例 HAP，附带两套宿主依赖配置与 SHA-256 校验值。
+- 对话支持多个 `a2ui` 代码块、增量渲染和动作回调。`enableCards` 默认关闭。
+- 支持 A2UI v0.9 的四类消息和 17 种组件，包括列表模板、选择器、页签和表格。
+- 原生 Markdown 增加表格及任务列表。可选的 `@arkgenie/rich-markdown` 接入公式和代码高亮。
+- `MockTransport` 支持自定义回复函数。示例可离线体验清单、车次和路线选择。
+- 移植 markdown-it 的代码跨度、转义和代码围栏规则。增加原生行内粗体、斜体和链接事件。
+- 移植 jsonpointer 的路径解析与读写逻辑，支持 GenUI 属性绑定、局部数据更新和输入回写。更新前校验数据副本，拒绝操作保留原状态。
+- GenUI 提供 Markdown 渲染插槽，示例复用聊天模块的 MarkdownRenderer。
+- 移植 MIT 许可的 `eventsource-parser` 解析逻辑，提供 ArkTS `SseParser`。支持多行事件、混合换行、BOM、事件元数据、retry 间隔和缓冲上限，附带第三方版权声明。
+- SSE 解析错误、服务端错误事件、OpenAI 错误响应和内容过滤结果通过错误回调报告。
+- 默认最近 20 轮 / 32000 历史字符的上下文策略，可通过 `setContextPolicy()` 配置。保留最新轮次及 system prompt。
+- 流式 UI 50ms 更新与快照 500ms 节流分离。提供 Controller `persistCurrent()` 主动同步缓冲文本。
+- 基于 `Repeat.virtualScroll()` 的列表和流式滚动跟随。Markdown 稳定块标识及前缀解析缓存。
+- `PreferencesSessionStore`：异步初始化、300ms 合并写入、显式 `flush()`、错误反馈和失败重试。
+- 带版本与校验的分块快照、两个分区交替提交和前一快照恢复。恢复中断消息时保留文本并标记取消。
+- `entry` 宿主生命周期接入 Preferences，会话恢复完成后加载页面，后台切换时保存。
+- 流式与持久化回归测试，以及核心 TypeScript strict 检查。
 
 ### Changed
 - 卡片图片默认关闭。已有应用如需显示远程图片，请用 `A2uiSurfaceView.allowImage` 或 `ChatView.allowCardImage` 放行所需 HTTPS 地址。
-- SSE 默认按空行划分事件；省略空行的旧网关需配置 `eventMode: 'line'`。
+- SSE 默认按空行划分事件。省略空行的旧网关需配置 `eventMode: 'line'`。
 - 整理代码注释、使用文档和构建环境说明。
 
 ### Fixed
-- GenUI 在写入前拒绝循环引用、过深或过大的组件图，拒绝更新保留原状态；渲染端增加防御性路径检查。
+- 修复不匹配的方括号串入下一条链接、表格分隔行与标题在流式输入时分类不稳定的问题。
+- 移除示例应用 Release 配置中失效的混淆文件引用。
+- GenUI 在写入前拒绝循环引用、过深或过大的组件图，拒绝更新保留原状态。渲染端增加防御性路径检查。
 - Preferences 部分删除会话或消息后不再回退至含已删除历史的备份，提交失败仍可重试。
-- Controller 先终结请求状态，并保证取消任务；同步存储异常通过 `storage.error` 报告，不阻断停止、完成或错误清理，回调重入切换会话不改变旧请求归属。
-- 生成中键盘提交保留草稿；`send/sendWithAttachments` 返回接收结果，Composer 仅在接收成功后清空。
-- GenUI 动作携带必需的 `surfaceId`，避免多 Surface 同名组件路由歧义；手动构造动作的宿主需补齐该字段。
-- 历史消息重试不再携带后续问答；保留后续本地消息。
-- SSE 隔离旧连接回调，仅在无输出时重试，避免重复拼接；修复多余 HTTP 客户端和异常路径资源清理。
+- Controller 先终结请求状态，并保证取消任务。同步存储异常通过 `storage.error` 报告，不阻断停止、完成或错误清理，回调重入切换会话不改变旧请求归属。
+- 生成中键盘提交保留草稿。`send/sendWithAttachments` 返回接收结果，Composer 仅在接收成功后清空。
+- GenUI 动作携带必需的 `surfaceId`，避免多 Surface 同名组件路由歧义。手动构造动作的宿主需补齐该字段。
+- 历史消息重试不再携带后续问答。保留后续本地消息。
+- SSE 隔离旧连接回调，仅在无输出时重试，避免重复拼接。修复多余 HTTP 客户端和异常路径资源清理。
 - OpenAI 兼容 Provider 聚合并行工具调用参数分片，完整 JSON 校验后发出完成事件。
 - Preferences 异常重抛使用明确 Error 类型，满足 ArkTS 编译要求。
 - 流式内容在首次 50ms 刷写后停止更新、停止/出错时丢失缓冲尾部的问题。
 - 请求结束或取消时清理刷写定时器，避免立即发送或重试受到旧请求定时器影响。
 - 内存快照的嵌套 metadata 与调用方隔离，防止未保存的外部修改污染持久化快照。
-
-### Added
-- 对话支持多个 `a2ui` 代码块、增量渲染和动作回调。`enableCards` 默认关闭。
-- 支持 A2UI v0.9 的四类消息和 16 种原生组件，包括列表模板、选择器、页签和表格。
-- 原生 Markdown 增加表格及任务列表。可选的 `@arkgenie/rich-markdown` 接入公式和代码高亮。
-- `MockTransport` 支持自定义回复函数。示例可离线体验清单、车次和路线选择。
-- 移植 markdown-it 的代码跨度、转义和代码围栏规则；增加原生行内粗体、斜体和链接事件。
-- 移植 jsonpointer 的路径解析与读写逻辑，支持 GenUI 属性绑定、局部数据更新和输入回写；更新前校验数据副本，拒绝操作保留原状态。
-- GenUI 提供 Markdown 渲染插槽，示例复用聊天模块的 MarkdownRenderer。
-- 移植 MIT 许可的 `eventsource-parser` 解析逻辑，提供 ArkTS `SseParser`；支持多行事件、混合换行、BOM、事件元数据、retry 间隔和缓冲上限，附带第三方版权声明。
-- SSE 解析错误、服务端错误事件、OpenAI 错误响应和内容过滤结果通过错误回调报告。
-- 默认最近 20 轮 / 32000 历史字符的上下文策略，可通过 `setContextPolicy()` 配置；保留最新轮次及 system prompt。
-- 流式 UI 50ms 更新与快照 500ms 节流分离；提供 Controller `persistCurrent()` 主动同步缓冲文本。
-- 基于 `Repeat.virtualScroll()` 的列表和流式滚动跟随；Markdown 稳定块标识及前缀解析缓存。
-- `PreferencesSessionStore`：异步初始化、300ms 合并写入、显式 `flush()`、错误反馈和失败重试。
-- 带版本与校验的分块快照、两个分区交替提交和前一快照恢复；恢复中断消息时保留文本并标记取消。
-- `entry` 宿主生命周期接入 Preferences，会话恢复完成后加载页面，后台切换时保存。
-- 流式与持久化回归测试，以及核心 TypeScript strict 检查。
 
 ## [0.2.0] - 2026-10
 

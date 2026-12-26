@@ -8,12 +8,18 @@ const definitions = path.join(root, 'tests', '__platform_types__.d.ts');
 // Only the signatures used by this adapter, checked against the platform SDK.
 const platform = `
 declare module '@arkgenie/genui' {
+  export type A2uiAction = import('../genui/src/main/ets/model/A2uiMessage').A2uiAction;
+  export const A2uiActionType: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiActionType;
+  export const A2uiClient: typeof import('../genui/src/main/ets/A2uiClient').A2uiClient;
   export const A2uiParser: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiParser;
   export const A2uiOp: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiOp;
   export type A2uiRendererController = import('../genui/src/main/ets/A2uiRendererController').A2uiRendererController;
   export const A2uiRendererController: typeof import('../genui/src/main/ets/A2uiRendererController').A2uiRendererController;
   export type A2uiStream = import('../genui/src/main/ets/model/A2uiStream').A2uiStream;
   export const A2uiStream: typeof import('../genui/src/main/ets/model/A2uiStream').A2uiStream;
+}
+declare module '@arkgenie/core' {
+  export type ChatRequest = import('../core/src/main/ets/transport/ChatTransport').ChatRequest;
 }
 declare module '@kit.AbilityKit' { export namespace common { interface Context {} } }
 declare module '@kit.ArkData' {
@@ -53,10 +59,13 @@ const entries = ['core/src/main/ets/ChatController.ts',
   'core/src/main/ets/session/PreferencesSessionStore.ts',
   'core/src/main/ets/transport/SseParser.ts',
   'genui/src/main/ets/A2uiRendererController.ts',
+  'genui/src/main/ets/A2uiClient.ts',
+  'entry/src/main/ets/config/DemoReplies.ts',
   'genui/src/main/ets/model/A2uiStream.ts',
   'chat-ui/src/main/ets/components/ChatContentParser.ts',
   'core/src/main/ets/transport/MockTransport.ts',
   'chat-ui/src/main/ets/components/StreamingMarkdownParser.ts',
+  'chat-ui/src/main/ets/components/MarkdownPreview.ts',
   'chat-ui/src/main/ets/components/MarkdownInlineParser.ts',
   'chat-ui/src/main/ets/components/ComposerSubmission.ts'].map(file => path.join(root, file));
 const program = ts.createProgram([...entries, definitions], options, host);

@@ -11,6 +11,7 @@ export interface MarkdownInline {
   italic: boolean;
   code: boolean;
   href: string;
+  strike?: boolean;
 }
 
 interface CodeSpan {
@@ -73,10 +74,34 @@ export class MarkdownInlineParser {
     return -1;
   }
 
+  // Pair labels once so a stray "[" cannot absorb a later link or rescan its URL.
+  private static linkLabels(source: string): Map<number, number> {
+    const pairs: Map<number, number> = new Map();
+    if (!source.includes('](')) { return pairs; }
+    const open: number[] = [];
+    const cache: BacktickCache = { scanned: false, positions: new Map<number, number>(), noCloseFrom: new Map<string, number>() };
+    for (let pos = 0; pos < source.length; pos++) {
+      if (source[pos] === '\\') { pos++; continue; }
+      if (source[pos] === '`') {
+        const code = MarkdownInlineParser.codeSpan(source, pos, cache);
+        if (code) { pos = code.end - 1; }
+        else { while (source[pos + 1] === '`') { pos++; } }
+        continue;
+      }
+      if (source[pos] === '[') { open.push(pos); }
+      if (source[pos] === ']' && open.length) {
+        const start = open.pop() as number;
+        if (source[pos + 1] === '(') { pairs.set(start, pos); }
+      }
+    }
+    return pairs;
+  }
+
   private static scan(source: string, bold: boolean, italic: boolean, href: string, depth: number): MarkdownInline[] {
     if (depth >= 16) { return [MarkdownInlineParser.token(source, bold, italic, false, href)]; }
     const result: MarkdownInline[] = [];
     const cache: BacktickCache = { scanned: false, positions: new Map<number, number>(), noCloseFrom: new Map<string, number>() };
+    const labels = MarkdownInlineParser.linkLabels(source);
     let pending = '';
     const flush = (): void => {
       if (pending.length > 0) { result.push(MarkdownInlineParser.token(pending, bold, italic, false, href)); pending = ''; }
@@ -100,11 +125,12 @@ export class MarkdownInlineParser {
         pending += source.slice(pos, end); pos = end; continue;
       }
       if (source[pos] === '[' && href.length === 0) {
-        const labelEnd = MarkdownInlineParser.closing(source, '](', pos + 1, cache);
-        if (labelEnd !== -1) {
+        const labelEnd = labels.get(pos);
+        if (labelEnd !== undefined) {
           let end = labelEnd + 2;
           let nesting = 1;
-          while (end < source.length && nesting > 0 && nesting < 16) {
+          const limit = Math.min(source.length, end + 8193);
+          while (end < limit && nesting > 0 && nesting < 16) {
             if (source[end] === '\\') { end += 2; continue; }
             if (source[end] === '(') { nesting++; }
             if (source[end] === ')') { nesting--; }
@@ -120,6 +146,30 @@ export class MarkdownInlineParser {
         }
       }
       const ch = source[pos];
+      // Keep simple inline arithmetic legible without a TeX dependency.
+      if (ch === '$' && source[pos - 1] !== '$' && source[pos + 1] !== '$') {
+        const end = source.indexOf('$', pos + 1);
+        if (end > pos && end - pos <= 257 && source[end + 1] !== '$') {
+          const expression = source.slice(pos + 1, end);
+          if (/^[a-zA-Z0-9 .()+*/^=×÷−-]+$/.test(expression) && /[=+*/^×÷−]/.test(expression) &&
+            !/^\s|\s$/.test(expression) && /\d/.test(expression)) {
+            flush();
+            result.push(MarkdownInlineParser.token(expression, bold, true, false, href));
+            pos = end + 1;
+            continue;
+          }
+        }
+      }
+      // ArkMark inlineInner, adapted to skip escapes and code spans inside the pair.
+      if (ch === '~' && source[pos + 1] === '~' && source[pos - 1] !== '~' && source[pos + 2] !== '~') {
+        const end = MarkdownInlineParser.closing(source, '~~', pos + 2, cache);
+        if (end > pos + 2 && source[end + 2] !== '~' && !/\s/.test(source[pos + 2]) && !/\s/.test(source[end - 1])) {
+          flush();
+          const parts = MarkdownInlineParser.scan(source.slice(pos + 2, end), bold, italic, href, depth + 1);
+          for (const part of parts) { part.strike = true; result.push(part); }
+          pos = end + 2; continue;
+        }
+      }
       if (ch === '*' || ch === '_') {
         const marker = source[pos + 1] === ch ? (source[pos + 2] === ch ? ch + ch + ch : ch + ch) : ch;
         const intraword = ch === '_' && pos > 0 && /[\p{L}\p{N}]/u.test(source[pos - 1]);
