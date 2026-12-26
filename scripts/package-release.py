@@ -90,6 +90,11 @@ def sums(files):
                    for path, data in sorted(files.items())).encode()
 
 
+def read_text_file(path):
+    # Git can check out the same file with LF or CRLF on different machines.
+    return path.read_bytes().replace(b'\r\n', b'\n')
+
+
 def assemble():
     app = json.loads((ROOT / 'AppScope/app.json5').read_bytes())['app']
     version = app['versionName']
@@ -98,10 +103,10 @@ def assemble():
         package = json.loads((ROOT / module / 'oh-package.json5').read_bytes())
         require(package['version'] == version, f'Version mismatch in {module}/oh-package.json5')
 
-    files = {name: (ROOT / name).read_bytes() for name in (
+    files = {name: read_text_file(ROOT / name) for name in (
         'README.md', 'LICENSE', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md', 'tests/README.md')}
     for doc in (ROOT / 'docs/guide').glob('*.md'):
-        files[doc.relative_to(ROOT).as_posix()] = doc.read_bytes()
+        files[doc.relative_to(ROOT).as_posix()] = read_text_file(doc)
     for image in set(re.findall(r'\((docs/images/[\w-]+\.jpeg)\)', files['README.md'].decode())):
         files[image] = (ROOT / image).read_bytes()
 
@@ -109,10 +114,10 @@ def assemble():
     for module in MODULES:
         folder = ROOT / module / 'src/main/resources/rawfile/third_party'
         for path in folder.glob('*.LICENSE'):
-            licenses[path.relative_to(ROOT).as_posix()] = path.read_bytes()
+            licenses[path.relative_to(ROOT).as_posix()] = read_text_file(path)
     for path in re.findall(r'\(([^)]+\.LICENSE)\)', files['THIRD_PARTY_NOTICES.md'].decode()):
         require(licenses.get(path), f'Missing license {path}')
-    cards = {p.relative_to(ROOT).as_posix(): p.read_bytes() for p in (ROOT / CARDS).glob('*.json')}
+    cards = {p.relative_to(ROOT).as_posix(): read_text_file(p) for p in (ROOT / CARDS).glob('*.json')}
     require(licenses and cards, 'Missing licenses or demo cards')
     files.update(licenses)
     files.update(cards)
