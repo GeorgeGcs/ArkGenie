@@ -57,7 +57,7 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 
 `MarkdownRenderer.onLink(url)` 和 `ChatView/MessageList/MessageBubble.onLink(messageId, url)` 通知宿主处理链接；库不会自动打开网址。仅 HTTP、HTTPS、mailto 链接有回调，其他目标只显示标签。基础强调与内联链接为子集，不支持引用式链接、完整 CommonMark 分隔符算法或原始 HTML。
 
-行内解析超过 131072 个 UTF-16 单元时按纯文本显示，嵌套样式深度限制为 16。流式未闭合的标记先原样显示，闭合后重新解析尾部。
+行内解析超过 131072 个 UTF-16 单元时按纯文本显示，嵌套样式深度限制为 16。流式预览只处理正在输入的末行。末行超过 8192 个 UTF-16 单元或位于表格、代码围栏内时，保留原文。
 
 ### 对话卡片
 
@@ -74,6 +74,14 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 
 原生 Markdown 支持只读任务列表和带对齐标记的表格。表格最多 24 列、1024 个单元格，超出的内容保留为文本。表格内的转义竖线和配对行内代码中的竖线不会拆列。需要可操作的清单时，使用 [卡片](./a2ui.md) 的 `CheckBox`。
 
+### 流式 Markdown
+
+`MarkdownRenderContext.content` 始终保存当前 Markdown 段原文。`streaming` 表示该段正在追加，`preview` 是给渲染器的临时文本。未闭合的行内代码、强调和删除线可先显示样式，未接收完的链接暂时只显示标签。生成结束或取消后，`preview` 与 `content` 相同。复制消息、会话快照和卡片解析使用原文。
+
+自定义渲染器可以读取 `context.preview`，也可以直接调用 `new MarkdownPreview().render(source, streaming)`。对同一段反复调用时，复用实例可保留解析缓存。
+
+原生渲染器还识别下划线式标题、分隔线、删除线和带运算符的简单行内算式。完整的代码围栏提供复制按钮，超过 14 行的代码可展开和收起，复制始终取完整代码。点击复制才会写入系统剪贴板。需要 TeX 排版和语法高亮时可使用下方增强渲染器。
+
 ### 增强 Markdown
 
 宿主可额外依赖 `"@arkgenie/rich-markdown": "file:../rich-markdown"`。该模块使用 `@luvi/lv-markdown-in` 3.4.7 及其公式和高亮依赖。只用 `chat-ui` 时无需引入这些包。
@@ -84,7 +92,7 @@ import { RichMarkdown } from '@arkgenie/rich-markdown';
 
 @Builder
 function richMarkdown(context: MarkdownRenderContext): void {
-  RichMarkdown({ content: context.content, theme: context.theme, onLink: context.onLink })
+  RichMarkdown({ content: context.preview, theme: context.theme, onLink: context.onLink })
 }
 
 const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
@@ -97,6 +105,7 @@ ChatView({ controller: this.controller, markdownBuilder: rich, enableCards: true
 
 ## GenUI
 
+- `A2uiClient.capabilities()` 返回支持的组件、命令、校验和格式化函数。`instruction(events)` 生成可选的模型指令。`actionMessage(action)` 编码已确认的按钮事件。详见[表单校验和事件](./a2ui.md#表单校验和事件)。
 - `A2uiStream` 对分片文本分帧，`A2uiParser` / `A2uiValidator` 解析并校验消息。
 - `ChatContentParser` 由 `chat-ui` 导出，拆分对话中的 Markdown 和卡片。用法和限制见 [消息格式](./a2ui.md)。
 - `A2uiSurfaceStore`：应用 Surface 增量操作。

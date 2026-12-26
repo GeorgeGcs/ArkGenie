@@ -1,6 +1,6 @@
+import { A2uiDateTime } from './A2uiDateTime';
 import { JsonPointer, A2uiBinding } from './JsonPointer';
 import { A2uiChoices } from './A2uiChoices';
-import { A2uiV09 } from './A2uiV09';
 import type { A2uiComponentNode, A2uiSurface } from './A2uiMessage';
 
 export class A2uiGraphLimits {
@@ -21,6 +21,7 @@ export interface A2uiInstance {
   scope: string;
   children: A2uiInstance[];
   input?: Object;
+  touched?: boolean;
 }
 
 /** 展开列表时父项的路径只传给当前分支，子模板可在不同列表中重复使用。 */
@@ -29,8 +30,8 @@ export class A2uiLayout {
   readonly roots: A2uiInstance[] = [];
   private lengths: number[] = [];
   private inputs: Map<string, A2uiInstance> = new Map();
-  private buttons: Set<string> = new Set();
-  private hasChoices: boolean = false;
+  private buttons: Map<string, A2uiInstance> = new Map();
+  private hasBoundInputs: boolean = false;
 
   constructor(surface: A2uiSurface) {
     for (const id of surface.rootIds) {
@@ -44,21 +45,31 @@ export class A2uiLayout {
   }
 
   dependsOnData(): boolean {
-    return this.hasChoices || this.lengths.length > 0;
+    return this.hasBoundInputs || this.lengths.length > 0;
   }
 
   input(id: string, scope: string): A2uiInstance | undefined {
     return this.inputs.get(scope.length + ':' + scope + id);
   }
 
+  button(id: string, scope: string): A2uiInstance | undefined {
+    return this.buttons.get(scope.length + ':' + scope + id);
+  }
+
   hasButton(id: string, scope: string): boolean {
-    return this.buttons.has(scope.length + ':' + scope + id);
+    return this.button(id, scope) !== undefined;
   }
 
   static resolve(value: Object | undefined, data: Record<string, Object>, scope: string): Object | undefined {
     const path = A2uiBinding.path(value);
     if (path === undefined) { return value; }
-    return JsonPointer.get(data, A2uiV09.pointer(path, scope));
+    return JsonPointer.get(data, A2uiBinding.pointer(path, scope));
+  }
+
+  static picker(node: A2uiComponentNode, data: Record<string, Object>, scope: string, local?: Object): A2uiDateTime {
+    return new A2uiDateTime(node.props.get('enableDate') === true, node.props.get('enableTime') === true,
+      local ?? A2uiLayout.resolve(node.props.get('value'), data, scope),
+      A2uiLayout.resolve(node.props.get('min'), data, scope), A2uiLayout.resolve(node.props.get('max'), data, scope));
   }
 
   private visit(surface: A2uiSurface, id: string, scope: string, path: string[], result: A2uiInstance[]): void {
@@ -68,25 +79,33 @@ export class A2uiLayout {
     const extra = node.table ? node.table.length * node.table[0].length : (node.options?.length ?? 0);
     this.count += 1 + extra;
     if (this.count > A2uiGraphLimits.MAX_RENDER_NODES) { throw new Error('Too many rendered components'); }
+    if (node.type === 'dateTime') {
+      this.hasBoundInputs = true;
+      const picker = A2uiLayout.picker(node, surface.data, scope);
+      const value = A2uiLayout.resolve(node.props.get('value'), surface.data, scope);
+      if (value !== undefined && !picker.accepts(value)) { throw new Error('Date outside picker range'); }
+    }
     if (node.type === 'choicePicker') {
-      this.hasChoices = true;
+      this.hasBoundInputs = true;
       const value = A2uiLayout.resolve(node.props.get('value'), surface.data, scope);
       if (value !== undefined && !A2uiChoices.valid(value)) { throw new Error('Invalid selection'); }
     }
     if (scope) {
+      for (const path of node.textFormat?.paths ?? []) { A2uiBinding.pointer(path, scope); }
+      for (const path of node.checks?.paths ?? []) { A2uiBinding.pointer(path, scope); }
       // 相对路径在嵌套模板展开之后才有完整的长度与深度。
       for (const key of node.props.keys()) {
         const binding = A2uiBinding.path(node.props.get(key));
-        if (binding !== undefined) { A2uiV09.pointer(binding, scope); }
+        if (binding !== undefined) { A2uiBinding.pointer(binding, scope); }
       }
       for (const option of node.options ?? []) {
         const binding = A2uiBinding.path(option.label);
-        if (binding !== undefined) { A2uiV09.pointer(binding, scope); }
+        if (binding !== undefined) { A2uiBinding.pointer(binding, scope); }
       }
       if (node.context) {
         for (const key of Object.keys(node.context)) {
           const binding = A2uiBinding.path(node.context[key]);
-          if (binding !== undefined) { A2uiV09.pointer(binding, scope); }
+          if (binding !== undefined) { A2uiBinding.pointer(binding, scope); }
         }
       }
     }
@@ -94,7 +113,7 @@ export class A2uiLayout {
     const next = path.concat(id);
     if (node.templatePath !== undefined) {
       if (node.children.length !== 1) { throw new Error('Expected one template component'); }
-      const base = A2uiV09.pointer(node.templatePath, scope);
+      const base = A2uiBinding.pointer(node.templatePath, scope);
       const items = JsonPointer.get(surface.data, base);
       if (items !== undefined && !Array.isArray(items)) { throw new Error('Template data must be an array'); }
       const size = Array.isArray(items) ? items.length : 0;
@@ -109,10 +128,10 @@ export class A2uiLayout {
       for (const child of node.children) { this.visit(surface, child, scope, next, children); }
     }
     const instance: A2uiInstance = { node, scope, children };
-    if (['choicePicker', 'tabs', 'input', 'slider', 'checkbox'].includes(node.type)) {
+    if (['choicePicker', 'tabs', 'input', 'dateTime', 'slider', 'checkbox'].includes(node.type)) {
       this.inputs.set(scope.length + ':' + scope + id, instance);
     }
-    if (node.type === 'button') { this.buttons.add(scope.length + ':' + scope + id); }
+    if (node.type === 'button') { this.buttons.set(scope.length + ':' + scope + id, instance); }
     result.push(instance);
   }
 }

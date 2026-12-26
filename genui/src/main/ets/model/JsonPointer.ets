@@ -68,6 +68,22 @@ export class JsonPointer {
 }
 
 export class A2uiBinding {
+  static pointer(path: string, scope: string): string {
+    if (path.startsWith('/')) { JsonPointer.parts(path); return path; }
+    // AGenUI DataBindingDataValue::cloneAsTemplate. Normalize relative paths
+    // only, leaving absolute RFC 6901 segments and escapes intact.
+    JsonPointer.parts('/' + path);
+    const parts = scope === '' ? [] as string[] : scope.slice(1).split('/');
+    for (const segment of path.split('/')) {
+      if (segment === '' || segment === '.') { continue; }
+      if (segment === '..') { parts.pop(); }
+      else { parts.push(segment); }
+    }
+    const full = parts.length > 0 ? '/' + parts.join('/') : '';
+    JsonPointer.parts(full);
+    return full;
+  }
+
   static validate(value: Object | undefined): void {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) { return; }
     const object = value as Record<string, Object>;

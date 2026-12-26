@@ -1,6 +1,7 @@
 /** A2UI 消息解析、组件目录校验与 Surface 状态。 */
 
 import { A2uiChoices, A2uiOption } from './A2uiChoices';
+import { A2uiChecks } from './A2uiChecks';
 import { A2uiTextFormat } from './A2uiTextFormat';
 import { A2uiBinding } from './JsonPointer';
 import { A2uiDataModel } from './A2uiDataModel';
@@ -64,6 +65,7 @@ export interface A2uiComponentNode {
   options?: A2uiOption[];
   table?: string[][];
   textFormat?: A2uiTextFormat;
+  checks?: A2uiChecks;
   style?: A2uiStyle;
   context?: Record<string, Object>;
 }
@@ -119,7 +121,7 @@ export class ComponentCatalog {
     const builtins: string[] = [
       'text', 'markdown', 'button', 'buttonGroup', 'card', 'column', 'row',
       'input', 'list', 'divider', 'progress', 'badge', 'image', 'spacer',
-      'datePicker', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table'
+      'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table'
     ];
     for (const type of builtins) {
       this.builders.set(type, new A2uiComponentBuilder());
@@ -129,7 +131,7 @@ export class ComponentCatalog {
     this.propRules.set('button', ['text', 'label', 'action', 'variant', 'enabled', 'request']);
     this.propRules.set('buttonGroup', ['direction', 'gap']);
     this.propRules.set('card', ['title', 'subtitle', 'elevated']);
-    this.propRules.set('input', ['placeholder', 'value', 'multiline', 'label']);
+    this.propRules.set('input', ['placeholder', 'value', 'multiline', 'label', 'obscured']);
     this.propRules.set('list', ['items', 'emptyText', 'direction']);
     this.propRules.set('tabs', ['value']);
     this.propRules.set('choicePicker', ['value', 'multiple', 'label']);
@@ -140,6 +142,7 @@ export class ComponentCatalog {
     this.propRules.set('progress', ['value', 'label']);
     this.propRules.set('badge', ['text', 'color']);
     this.propRules.set('image', ['src', 'alt', 'width', 'height']);
+    this.propRules.set('dateTime', ['value', 'min', 'max', 'enableDate', 'enableTime', 'label']);
     this.propRules.set('datePicker', ['value', 'min', 'max']);
     this.propRules.set('confirm', ['title', 'message', 'confirmText', 'cancelText']);
   }
@@ -172,7 +175,7 @@ export class ComponentCatalog {
   isBuiltin(type: string): boolean {
     return ['text', 'markdown', 'button', 'buttonGroup', 'card', 'column', 'row',
       'input', 'list', 'divider', 'progress', 'badge', 'image', 'spacer',
-      'datePicker', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table'].indexOf(type) >= 0;
+      'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table'].indexOf(type) >= 0;
   }
 
   allowedProps(type: string): string[] {
@@ -214,7 +217,7 @@ export class A2uiParser {
         result.components = command.nodes?.map((node: CatalogNode): A2uiComponentNode => {
           return { id: node.id, type: node.type, children: node.children, props: A2uiProps.fromObject(node.props),
             style: node.style, templatePath: node.templatePath, context: node.context,
-            table: node.table, options: node.options, textFormat: node.textFormat };
+            table: node.table, options: node.options, textFormat: node.textFormat, checks: node.checks };
         });
       } else if (command.name === 'updateDataModel') {
         result.op = A2uiOp.UPDATE_DATA;
@@ -223,7 +226,7 @@ export class A2uiParser {
       } else if (command.name === 'deleteSurface') { result.op = A2uiOp.REMOVE_SURFACE; }
       return result;
     }
-    if (['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'].some((key: string) =>
+    if (A2uiV09.commands().some((key: string) =>
       item[key] !== undefined)) { throw new Error('Ambiguous A2UI message'); }
     const op = item['op'];
     const surfaceId = item['surfaceId'];
@@ -399,6 +402,10 @@ export class A2uiValidator {
     if (component.id.trim().length === 0) {
       errors.push('component id is required');
     }
+    if (component.type === 'dateTime' && !scoped) {
+      errors.push('DateTimeInput requires a v0.9 component');
+      return;
+    }
     if (!catalog.has(component.type)) {
       errors.push(`component type is not allowed: ${component.type}`);
       return;
@@ -553,7 +560,7 @@ export class A2uiSurfaceStore {
   resolve(surfaceId: string, componentId: string, property: string, scope: string = ''): Object | undefined {
     const surface = this.surfaces.get(surfaceId);
     const node = surface?.components.get(componentId);
-    if (property === 'text' && surface && node?.textFormat) { return node.textFormat.render(surface.data); }
+    if (property === 'text' && surface && node?.textFormat) { return node.textFormat.render(surface.data, scope); }
     if (property === 'value') {
       const input = surface?.layout?.input(componentId, scope)?.input;
       if (input !== undefined) { return input; }

@@ -1,4 +1,5 @@
 import { common } from '@kit.AbilityKit';
+import { A2uiClient } from '@arkgenie/genui';
 import { ChatController, PreferencesSessionStore, SessionManager } from '@arkgenie/core';
 import { DemoConfig } from './DemoConfig';
 
@@ -52,8 +53,8 @@ export class DemoRuntime {
       console.error('ArkGenie Preferences unavailable; this run uses an in-memory session.');
     }
     DemoRuntime.controller = new ChatController(DemoConfig.createTransport(context),
-      '用中文和 Markdown 简洁回答。适合交互时可在 a2ui 代码围栏内输出 v0.9 的 updateComponents 和 ' +
-      'updateDataModel 两行 JSON。每个围栏使用同一个 surfaceId，根节点 id 为 root。' +
-      '使用 Card、Column、Row、Text、List、CheckBox 和 TextField，数据用 {"path":"/字段名"} 绑定。', sessions);
+      A2uiClient.instruction(['packing.check', 'train.pick', 'route.plan', 'hike.signup']) +
+        '\n示例事件及对应 surfaceId：packing.check 用 packing，train.pick 用 train，route.plan 用 route，' +
+        'hike.signup 用 signup。报名按钮 id 为 submit，context 需要 name、slot（morning 或 afternoon）、agreed。', sessions);
   }
 }

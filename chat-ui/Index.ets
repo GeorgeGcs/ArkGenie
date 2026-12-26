@@ -5,6 +5,7 @@ export { MessageReference, ToolCallItem } from './src/main/ets/components/Messag
 export { MarkdownRenderer, MarkdownBlock } from './src/main/ets/components/MarkdownRenderer';
 export { MarkdownTable } from './src/main/ets/components/MarkdownTable';
 export { StreamingMarkdownParser } from './src/main/ets/components/StreamingMarkdownParser';
+export { MarkdownPreview } from './src/main/ets/components/MarkdownPreview';
 export { MarkdownInlineParser, MarkdownInline } from './src/main/ets/components/MarkdownInlineParser';
 export { ChatContentParser, ChatContentPart } from './src/main/ets/components/ChatContentParser';
 export { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './src/main/ets/components/AssistantContent';

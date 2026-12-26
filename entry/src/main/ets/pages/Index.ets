@@ -6,7 +6,7 @@ import { DemoReplies } from '../config/DemoReplies';
 
 @Builder
 function richMarkdown(context: MarkdownRenderContext): void {
-  RichMarkdown({ content: context.content, theme: context.theme, onLink: context.onLink })
+  RichMarkdown({ content: context.preview, theme: context.theme, onLink: context.onLink })
 }
 
 const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
@@ -17,7 +17,7 @@ struct Index {
   private controller: ChatController = DemoRuntime.getController();
   private theme: ChatTheme = ChatTheme.default();
   @Local private enhanced: boolean = true;
-  private prompts: string[] = ['徒步清单', '查车次', '比路线', '徒步安排'];
+  private prompts: string[] = ['徒步安排', '活动报名', '比路线', '查车次', '徒步清单'];
 
   aboutToAppear(): void {
     this.theme.bubbleMaxWidthPercent = '90%';
@@ -57,6 +57,7 @@ struct Index {
         controller: this.controller,
         theme: this.theme,
         enableCards: true,
+        suggestedPrompts: ['双卡片 · 清单和车次', '长代码 · 估算徒步时间', '集合时间 · 选择日期与时间'],
         onCardAction: DemoReplies.handle,
         markdownBuilder: this.enhanced ? rich : nativeMarkdown,
         showFeedback: false,

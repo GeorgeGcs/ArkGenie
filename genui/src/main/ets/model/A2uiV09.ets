@@ -1,4 +1,5 @@
 import { A2uiChoices, A2uiOption } from './A2uiChoices';
+import { A2uiChecks } from './A2uiChecks';
 import { A2uiTextFormat } from './A2uiTextFormat';
 import { A2uiDataModel } from './A2uiDataModel';
 import { A2uiBinding, JsonPointer } from './JsonPointer';
@@ -35,6 +36,7 @@ export interface CatalogNode {
   options?: A2uiOption[];
   table?: string[][];
   textFormat?: A2uiTextFormat;
+  checks?: A2uiChecks;
 }
 
 export interface CatalogCommand {
@@ -98,18 +100,28 @@ function padding(value: Object): A2uiInsets | undefined {
 
 const TYPES: Map<string, string> = new Map<string, string>([
   ['Text', 'text'], ['Markdown', 'markdown'], ['Card', 'card'], ['Column', 'column'], ['Row', 'row'],
-  ['Button', 'button'], ['TextField', 'input'], ['CheckBox', 'checkbox'], ['List', 'list'],
+  ['Button', 'button'], ['TextField', 'input'], ['DateTimeInput', 'dateTime'], ['CheckBox', 'checkbox'], ['List', 'list'],
   ['Divider', 'divider'], ['Image', 'image'], ['Icon', 'icon'], ['Slider', 'slider'],
   ['ChoicePicker', 'choicePicker'], ['Tabs', 'tabs'], ['Table', 'table']
 ]);
 
 /** The mobile v0.9 catalog is mapped to native components only. */
 export class A2uiV09 {
+  static commands(): string[] {
+    return ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'];
+  }
+
+  static componentNames(): string[] {
+    const names: string[] = [];
+    for (const name of TYPES.keys()) { names.push(name); }
+    return names;
+  }
+
   static decode(envelope: Record<string, Object>): CatalogCommand {
     A2uiDataModel.validate(envelope);
     if (envelope['version'] !== 'v0.9') { throw new Error('Expected A2UI version v0.9'); }
     const keys = Object.keys(envelope).filter((key: string) => key !== 'version');
-    if (keys.length !== 1 || !['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface'].includes(keys[0])) {
+    if (keys.length !== 1 || !A2uiV09.commands().includes(keys[0])) {
       throw new Error('Expected one supported v0.9 command');
     }
     const name = keys[0];
@@ -131,27 +143,11 @@ export class A2uiV09 {
     return command;
   }
 
-  static pointer(path: string, scope: string): string {
-    if (path.startsWith('/')) { JsonPointer.parts(path); return path; }
-    // AGenUI DataBindingDataValue::cloneAsTemplate. Normalize relative paths
-    // only, leaving absolute RFC 6901 segments and escapes intact.
-    JsonPointer.parts('/' + path);
-    const parts = scope === '' ? [] as string[] : scope.slice(1).split('/');
-    for (const segment of path.split('/')) {
-      if (segment === '' || segment === '.') { continue; }
-      if (segment === '..') { parts.pop(); }
-      else { parts.push(segment); }
-    }
-    const full = parts.length > 0 ? '/' + parts.join('/') : '';
-    JsonPointer.parts(full);
-    return full;
-  }
-
   static property(value: Object): void {
     if (value === null || typeof value !== 'object') { return; }
     const path = A2uiBinding.path(value);
     if (path === undefined) { throw new Error('Expected a literal or a path binding'); }
-    A2uiV09.pointer(path, '');
+    A2uiBinding.pointer(path, '');
   }
 
   private static table(columns: Object, rows: Object): string[][] {
@@ -212,6 +208,13 @@ export class A2uiV09 {
       bold: heading || weight === 'bold' || ((typeof weight === 'number' || typeof weight === 'string') && Number(weight) >= 600)
     };
     const node: CatalogNode = { id, type, children: [], props, style };
+    if (item['checks'] !== undefined) {
+      if (!['input', 'dateTime', 'slider', 'checkbox', 'choicePicker', 'button'].includes(type)) {
+        throw new Error('Unexpected checks on ' + id);
+      }
+      node.checks = new A2uiChecks(item['checks'], type !== 'button');
+      for (const path of node.checks.paths) { A2uiBinding.pointer(path, ''); }
+    }
     const children = item['children'];
     if (children !== undefined) {
       if (!['row', 'column', 'list', 'card'].includes(type)) { throw new Error('Unexpected children on ' + id); }
@@ -223,7 +226,7 @@ export class A2uiV09 {
         const template = record(children, 'children');
         const path = template['path'];
         if (typeof path !== 'string') { throw new Error('Template requires a path'); }
-        A2uiV09.pointer(path, '');
+        A2uiBinding.pointer(path, '');
         node.templatePath = path;
         node.children = [identifier(template['componentId'])];
       }
@@ -286,10 +289,26 @@ export class A2uiV09 {
       props['enabled'] = item['enabled'] ?? true;
       if (item['text'] !== undefined) { props['text'] = item['text']; }
     }
+    if (type === 'dateTime') {
+      const date = item['enableDate'] ?? false;
+      const time = item['enableTime'] ?? false;
+      if (typeof date !== 'boolean' || typeof time !== 'boolean' || (!date && !time) || item['value'] === undefined) {
+        throw new Error('DateTimeInput needs value and a picker mode');
+      }
+      props['enableDate'] = date;
+      props['enableTime'] = time;
+      props['label'] = item['label'] ?? '';
+      props['value'] = item['value'];
+      if (item['min'] !== undefined) { props['min'] = item['min']; }
+      if (item['max'] !== undefined) { props['max'] = item['max']; }
+    }
     if (type === 'input' || type === 'checkbox' || type === 'slider') {
       props['label'] = item['label'] ?? '';
       if (item['value'] !== undefined) { props['value'] = item['value']; }
-      if (type === 'input') { props['placeholder'] = item['placeholder'] ?? ''; }
+      if (type === 'input') {
+        props['placeholder'] = item['placeholder'] ?? '';
+        if (variant === 'obscured') { props['obscured'] = true; }
+      }
       if (type === 'slider') { props['min'] = item['min'] ?? 0; props['max'] = item['max'] ?? 100; }
     }
     for (const key of Object.keys(props)) {

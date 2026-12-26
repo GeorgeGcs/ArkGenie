@@ -1,0 +1,25 @@
+[
+  {
+    "version":"v0.9",
+    "updateComponents":{
+      "surfaceId":"schedule",
+      "components":[
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"28px","border-radius":"28px"}},
+        {"id":"body","component":"Column","children":["title","place","depart","return","divider","summary"],"styles":{"gap":"22px"}},
+        {"id":"title","component":"Text","text":"周末骑行","variant":"h4"},
+        {"id":"place","component":"Text","text":"东湖绿道 · 湖光序曲驿站"},
+        {"id":"depart","component":"DateTimeInput","label":"集合日期与时间","enableDate":true,"enableTime":true,"value":{"path":"/start"}},
+        {"id":"return","component":"DateTimeInput","label":"返程时间","enableTime":true,"min":"12:00","max":"20:00","value":{"path":"/end"}},
+        {"id":"divider","component":"Divider"},
+        {
+          "id":"summary","component":"Text","styles":{"color":"#087660","font-weight":"bold"},
+          "text":{"call":"formatString","args":{"value":"${formatDate(value: ${/start}, format: 'M 月 d 日 HH:mm')} 集合，${/end} 返程"}}
+        }
+      ]
+    }
+  },
+  {
+    "version":"v0.9",
+    "updateDataModel":{"surfaceId":"schedule","value":{"start":"2027-01-02T08:30:00","end":"16:00"}}
+  }
+]

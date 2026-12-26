@@ -19,9 +19,10 @@ export struct MarkdownInlineView {
           .fontStyle(part.italic ? FontStyle.Italic : FontStyle.Normal)
           .fontFamily(part.code ? 'monospace' : 'sans-serif')
           .fontColor(part.code ? this.theme.codeTextColor : (part.href ? this.theme.quoteBorderColor : this.color))
-          .decoration({ type: part.href ? TextDecorationType.Underline : TextDecorationType.None })
+          .decoration({ type: part.strike ? TextDecorationType.LineThrough :
+            (part.href ? TextDecorationType.Underline : TextDecorationType.None) })
           .onClick(() => { if (part.href) { this.onLink(part.href); } })
-      }, (part: MarkdownInline, index: number) => `${index}-${part.bold}-${part.italic}-${part.code}-${part.href}-${part.text}`)
+      }, (part: MarkdownInline, index: number) => `${index}-${part.bold}-${part.italic}-${part.strike}-${part.code}-${part.href}-${part.text}`)
     }
     .fontSize(this.textSize)
     .fontColor(this.color)
