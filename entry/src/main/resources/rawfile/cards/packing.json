@@ -1,0 +1,43 @@
+[
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "packing",
+      "components": [
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"28px","border-radius":"28px"}},
+        {"id":"body","component":"Column","children":["title","summary","line","items","confirm"],"styles":{"gap":"16px"}},
+        {"id":"title","component":"Text","text":"周末徒步清单","variant":"h4"},
+        {"id":"summary","component":"Text","text":{"path":"/summary"},"styles":{"font-size":"26px","color":"#0B735A"}},
+        {"id":"line","component":"Divider"},
+        {"id":"items","component":"List","children":{"componentId":"item","path":"/items"},"styles":{"gap":"4px"}},
+        {"id":"item","component":"CheckBox","label":{"path":"name"},"value":{"path":"packed"}},
+        {"id":"confirm","component":"Button","child":"submit","action":{"event":{"name":"packing.check","context":{"items":{"path":"/items"}}}},"styles":{"background-color":"#0B735A","border-radius":"20px"}},
+        {"id":"submit","component":"Text","text":"检查行囊"}
+      ]
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {
+      "surfaceId": "packing",
+      "path": "/",
+      "value": {
+        "summary": "已装好 1 / 3 件",
+        "items": [
+          {
+            "name": "水壶和路餐",
+            "packed": true
+          },
+          {
+            "name": "防风外套",
+            "packed": false
+          },
+          {
+            "name": "头灯",
+            "packed": false
+          }
+        ]
+      }
+    }
+  }
+]

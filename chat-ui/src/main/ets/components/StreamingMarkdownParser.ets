@@ -5,6 +5,8 @@
  * Full license: src/main/resources/rawfile/third_party/markdown-it.LICENSE
  */
 
+import { MarkdownTable, MarkdownTableParser } from './MarkdownTable';
+
 export interface MarkdownBlock {
   id: string;
   offset: number;
@@ -12,6 +14,10 @@ export interface MarkdownBlock {
   text: string;
   level: number;
   language: string;
+  table?: MarkdownTable;
+  checked?: boolean;
+  closed?: boolean;
+  end?: number;
 }
 
 export class StreamingMarkdownParser {
@@ -29,10 +35,17 @@ export class StreamingMarkdownParser {
     }
     const tail = this.parse(normalized.substring(this.tailStart), this.tailStart);
     this.cached = this.committed.concat(tail);
-    // 最后一块可能是未结束的段落或代码围栏，下次继续解析。
+    // 最后一行可能继续变成表格行，或让尚未换行的围栏失效。
     if (tail.length > 1) {
-      this.committed = this.committed.concat(tail.slice(0, -1));
-      this.tailStart = tail[tail.length - 1].offset;
+      let keep = tail.length - 1;
+      const previous = tail[keep - 1];
+      const last = tail[keep];
+      const lineEnd = normalized.indexOf('\n', last.offset);
+      const openMarker = last.kind === 'code' && lineEnd < 0;
+      const openDelimiter = last.kind === 'table' && normalized.indexOf('\n', lineEnd + 1) < 0;
+      if (previous.kind === 'table' || (previous.kind === 'paragraph' && (openMarker || openDelimiter))) { keep--; }
+      this.committed = this.committed.concat(tail.slice(0, keep));
+      this.tailStart = tail[keep].offset;
     }
     this.previous = normalized;
     return this.cached;
@@ -40,7 +53,7 @@ export class StreamingMarkdownParser {
 
   private parse(content: string, base: number): MarkdownBlock[] {
     const result: MarkdownBlock[] = [];
-    const lines: string[] = content.replace(/\r\n?/g, '\n').split('\n');
+    const lines: string[] = content.split('\n');
     let inCode = false;
     let codeLanguage = '';
     let codeLines: string[] = [];
@@ -58,20 +71,22 @@ export class StreamingMarkdownParser {
         paragraph = [];
       }
     };
-    const flushCode = (): void => {
-      result.push({ id: String(codeStart), offset: codeStart, kind: 'code', text: codeLines.join('\n'), level: 0, language: codeLanguage });
+    const flushCode = (closed: boolean): void => {
+      result.push({ id: String(codeStart), offset: codeStart, kind: 'code', text: codeLines.join('\n'),
+        level: 0, language: codeLanguage, closed, end: Math.min(offset, base + content.length) });
       codeLines = [];
       codeLanguage = '';
     };
 
-    for (const line of lines) {
+    for (let index = 0; index < lines.length; index++) {
+      const line = lines[index];
       const lineStart = offset;
       offset += line.length + 1;
       const trimmed: string = line.trim();
       const fence = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/);
       if (inCode) {
         if (fence && fence[2][0] === fenceMarker && fence[2].length >= fenceLength && fence[3].trim().length === 0) {
-          flushCode();
+          flushCode(true);
           inCode = false;
         } else {
           let remove = 0;
@@ -106,23 +121,38 @@ export class StreamingMarkdownParser {
         result.push({ id: String(lineStart), offset: lineStart, kind: 'quote', text: quoteMatch[1], level: 0, language: '' });
         continue;
       }
-      const unorderedMatch: RegExpMatchArray | null = trimmed.match(/^[-*+]\s+(.+)$/);
-      if (unorderedMatch !== null) {
+      const list = trimmed.match(/^(?:[-*+]|(\d+)[.)])\s+(.+)$/);
+      if (list !== null) {
         flushParagraph();
-        result.push({ id: String(lineStart), offset: lineStart, kind: 'list', text: unorderedMatch[1], level: 0, language: '' });
+        const checked = MarkdownTableParser.task(list[2]);
+        result.push({ id: String(lineStart), offset: lineStart, kind: 'list',
+          text: checked === undefined ? list[2] : list[2].slice(3).trimStart(),
+          level: Number(list[1] ?? 0), language: '', checked });
         continue;
       }
-      const orderedMatch: RegExpMatchArray | null = trimmed.match(/^(\d+)[.)]\s+(.+)$/);
-      if (orderedMatch !== null) {
+      const table = MarkdownTableParser.header(trimmed, lines[index + 1] ?? '');
+      if (table) {
         flushParagraph();
-        result.push({ id: String(lineStart), offset: lineStart, kind: 'list', text: orderedMatch[2], level: Number(orderedMatch[1]), language: '' });
+        offset += lines[++index].length + 1;
+        const width = table.align.length;
+        while (index + 1 < lines.length && (table.rows.length + 1) * width <= MarkdownTableParser.MAX_CELLS) {
+          const row = lines[index + 1].trim();
+          if (!row.includes('|') || /^(?:`{3,}|~{3,}|>|#{1,6}\s|(?:[-*+]|\d+[.)])\s)/.test(row)) { break; }
+          const cells = MarkdownTableParser.splitRowCells(row);
+          if (cells.length === 0 || cells.length > width) { break; }
+          while (cells.length < width) { cells.push(''); }
+          table.rows.push(cells);
+          offset += lines[++index].length + 1;
+        }
+        result.push({ id: String(lineStart), offset: lineStart, kind: 'table', text: content.slice(lineStart - base,
+          offset - base).trimEnd(), table, level: 0, language: '' });
         continue;
       }
       if (paragraph.length === 0) { paragraphStart = lineStart; }
       paragraph.push(line);
     }
     if (inCode) {
-      flushCode();
+      flushCode(false);
     } else {
       flushParagraph();
     }

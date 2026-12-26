@@ -15,7 +15,7 @@ features:
   - title: 流式对话
     details: SSE、Mock、OpenAI 兼容 Provider 与可取消状态机
   - title: 对话界面
-    details: 消息列表、Markdown、建议问题、深色主题和可插拔输入扩展
+    details: 原生表格和任务列表，可选公式、代码高亮与长文懒加载
   - title: 声明式 UI
-    details: A2UI 白名单目录、属性校验、Surface 增量渲染和动作回传
+    details: 在同一条回复中混排文字和卡片，支持列表模板、表单回写与按钮事件
 ---

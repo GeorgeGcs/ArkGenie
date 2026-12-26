@@ -1,44 +1,71 @@
 import { ChatController } from '@arkgenie/core';
-import { ChatView } from '@arkgenie/chat-ui';
-import { GenUiDemo } from '../components/GenUiDemo';
+import { ChatTheme, ChatView, MarkdownRenderContext, nativeMarkdown } from '@arkgenie/chat-ui';
+import { RichMarkdown } from '@arkgenie/rich-markdown';
 import { DemoRuntime } from '../config/DemoRuntime';
+import { DemoReplies } from '../config/DemoReplies';
+
+@Builder
+function richMarkdown(context: MarkdownRenderContext): void {
+  RichMarkdown({ content: context.content, theme: context.theme, onLink: context.onLink })
+}
+
+const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
 
 @Entry
 @ComponentV2
 struct Index {
   private controller: ChatController = DemoRuntime.getController();
+  private theme: ChatTheme = ChatTheme.default();
+  @Local private enhanced: boolean = true;
+  private prompts: string[] = ['徒步清单', '查车次', '比路线', '徒步安排'];
 
-  private prompts: string[] = [
-    'ArkGenie 能做什么？',
-    '如何接入真实的大模型？',
-    '支持停止生成和重试吗？'
-  ];
+  aboutToAppear(): void {
+    this.theme.bubbleMaxWidthPercent = '90%';
+  }
 
   build() {
     Column() {
       Row() {
-        Text('ArkGenie Demo')
-          .fontSize(18)
-          .fontWeight(FontWeight.Medium)
+        Text('ArkGenie').fontSize(20).fontWeight(FontWeight.Bold).fontColor('#182431')
+        Blank()
+        Text(this.enhanced ? '增强 Markdown' : '原生 Markdown')
+          .fontColor('#36557C').fontSize(13).padding(8)
+          .onClick(() => { this.enhanced = !this.enhanced; })
+        Button('新对话').fontSize(13).height(32).backgroundColor('#225ABE')
+          .onClick(() => { this.controller.newSession(); })
       }
+      .padding({ left: 16, right: 16 })
       .width('100%')
       .height(52)
-      .justifyContent(FlexAlign.Center)
-      .backgroundColor('#FFFFFF')
 
-      Divider()
-        .strokeWidth(0.5)
-        .color('#E4E7ED')
+      Row({ space: 6 }) {
+        ForEach(this.prompts, (prompt: string) => {
+          Text(prompt).fontSize(13).fontColor('#225ABE').textAlign(TextAlign.Center)
+            .layoutWeight(1)
+            .padding({ top: 9, bottom: 9 })
+            .backgroundColor('#EDF4FF').borderRadius(16)
+            .onClick(() => { this.controller.send(prompt); })
+        })
+      }
+      .enabled(!this.controller.isGenerating)
+      .width('100%')
+      .padding({ left: 12, right: 12, bottom: 10 })
+
+      Divider().strokeWidth(0.5).color('#E4E7ED')
 
       ChatView({
         controller: this.controller,
-        suggestedPrompts: this.prompts
+        theme: this.theme,
+        enableCards: true,
+        onCardAction: DemoReplies.handle,
+        markdownBuilder: this.enhanced ? rich : nativeMarkdown,
+        showFeedback: false,
+        showMessageActions: false
       })
         .layoutWeight(1)
-
-      GenUiDemo()
     }
     .width('100%')
     .height('100%')
+    .backgroundColor('#FFFFFF')
   }
 }

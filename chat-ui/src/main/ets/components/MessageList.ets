@@ -1,3 +1,4 @@
+import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, ChatCardCache } from './AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
 import { MessageBubble, MessageReference, ToolCallItem } from './MessageBubble';
@@ -5,10 +6,16 @@ import { MessageBubble, MessageReference, ToolCallItem } from './MessageBubble';
 @ComponentV2
 export struct MessageList {
   @Require @Param controller: ChatController;
+  @Param enableCards: boolean = false;
+  @Param allowCardImage: (url: string) => boolean = () => false;
+  @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
+  @Event onCardAction: CardActionHandler = () => {};
+  private cardCache: ChatCardCache = new ChatCardCache();
   @Param theme: ChatTheme = ChatTheme.default();
   @Param referencesFor: (message: ChatMessage) => MessageReference[] = (_message: ChatMessage) => [];
   @Param toolCallsFor: (message: ChatMessage) => ToolCallItem[] = (_message: ChatMessage) => [];
   @Param thinkingFor: (message: ChatMessage) => string = (_message: ChatMessage) => '';
+  @Param showMessageActions: boolean = true;
   @Param showFeedback: boolean = true;
   @Param autoFollow: boolean = true;
   @Event onQuote: (messageId: string, reference: MessageReference) => void = () => {
@@ -57,10 +64,16 @@ export struct MessageList {
         ListItem() {
           MessageBubble({
             message: entry.item,
+            enableCards: this.enableCards,
+            allowCardImage: this.allowCardImage,
+            markdownBuilder: this.markdownBuilder,
+            onCardAction: this.onCardAction,
+            cardCache: this.cardCache,
             theme: this.theme,
             references: this.referencesFor(entry.item),
             toolCalls: this.toolCallsFor(entry.item),
             thinking: this.thinkingFor(entry.item),
+            showMessageActions: this.showMessageActions,
             showFeedback: this.showFeedback,
             onRetry: (messageId: string) => {
               this.controller.retry(messageId);

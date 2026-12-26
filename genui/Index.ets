@@ -14,5 +14,10 @@ export {
   A2uiSurfaceStore,
   ComponentCatalog
 } from './src/main/ets/model/A2uiMessage';
-export { A2uiRendererController, A2uiSurfaceView } from './src/main/ets/A2uiRenderer';
+export { A2uiRendererController } from './src/main/ets/A2uiRendererController';
+export { A2uiSurfaceView } from './src/main/ets/A2uiRenderer';
+export { A2uiLayout, A2uiInstance } from './src/main/ets/model/A2uiLayout';
+export { A2uiOption } from './src/main/ets/model/A2uiChoices';
+export { A2uiStream } from './src/main/ets/model/A2uiStream';
+export { A2uiStyle, A2uiInsets } from './src/main/ets/model/A2uiV09';
 export { JsonPointer, A2uiBinding } from './src/main/ets/model/JsonPointer';

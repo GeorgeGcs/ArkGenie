@@ -1,306 +1,381 @@
-import {
-  A2uiAction,
-  A2uiActionType,
-  A2uiComponentNode,
-  A2uiMessage,
-  A2uiSurface,
-  A2uiSurfaceStore,
-  ComponentCatalog,
-  A2uiParser,
-  A2uiOp,
-  A2uiRenderGuard
-} from './model/A2uiMessage';
-import { A2uiBinding } from './model/JsonPointer';
+import { A2uiActionType } from './model/A2uiMessage';
+import { A2uiChoices, A2uiOption } from './model/A2uiChoices';
+import { A2uiInstance } from './model/A2uiLayout';
+import { A2uiRendererController } from './A2uiRendererController';
 
-/** 应用 Surface 操作，并将交互事件交给宿主。 */
-@ObservedV2
-export class A2uiRendererController {
-  @Trace version: number = 0;
-  readonly catalog: ComponentCatalog;
-  private store: A2uiSurfaceStore;
-  private actionListener: (action: A2uiAction) => void = () => {
-  };
+const ICONS: Map<string, string> = new Map<string, string>([
+  ['check', '✓'], ['info', 'ⓘ'], ['send', '➤'], ['map-pin', '⌖'], ['user', '♙'],
+  ['star', '★'], ['heart', '♥'], ['favorite', '♥'], ['clock', '◷'], ['arrow-right', '→'], ['chevron-right', '›']
+]);
 
-  constructor(catalog: ComponentCatalog = new ComponentCatalog()) {
-    this.catalog = catalog;
-    this.store = new A2uiSurfaceStore(catalog);
-  }
-
-  setActionListener(listener: (action: A2uiAction) => void): void {
-    this.actionListener = listener;
-  }
-
-  apply(message: A2uiMessage): string[] {
-    const result = this.store.apply(message);
-    this.version += 1;
-    return result.errors;
-  }
-
-  applyJson(json: string): string[] {
-    try {
-      const messages = A2uiParser.parse(json);
-      const errors: string[] = [];
-      for (const message of messages) {
-        errors.push(...this.apply(message));
-      }
-      return errors;
-    } catch (e) {
-      return [`A2UI parse error: ${e}`];
-    }
-  }
-
-  surface(surfaceId: string): A2uiSurface | undefined {
-    return this.store.get(surfaceId);
-  }
-
-  emitAction(action: A2uiAction): void {
-    this.actionListener(action);
-  }
-
-  changeValue(surfaceId: string, componentId: string, value: Object): string[] {
-    const node = this.store.get(surfaceId)?.components.get(componentId);
-    if (!node) { return ['Input component does not exist']; }
-    const path = A2uiBinding.path(node.props.get('value'));
-    if (path !== undefined) {
-      const errors = this.apply({ op: A2uiOp.UPDATE_DATA, surfaceId, path, value });
-      if (errors.length > 0) { return errors; }
-    }
-    this.emitAction({ type: A2uiActionType.CHANGE, surfaceId, componentId, value });
-    return [];
-  }
-}
-
-/** 将目录中的组件映射为 ArkUI 视图。 */
 @ComponentV2
 export struct A2uiSurfaceView {
   @Require @Param controller: A2uiRendererController;
   @Require @Param surfaceId: string;
   @Param emptyText: string = '暂无生成式内容';
+  @Param embedded: boolean = false;
+  @Param allowImage: (url: string) => boolean = () => false;
   @BuilderParam markdownBuilder: (content: string) => void = this.defaultMarkdown;
+  @Local private generation: number = 0;
+
+  @Monitor('controller', 'surfaceId')
+  changeSurface(): void {
+    this.generation++;
+  }
+
+  @Computed
+  get roots(): A2uiInstance[] {
+    const version = this.controller.version;
+    return this.controller.roots(this.surfaceId);
+  }
 
   @Builder
   defaultMarkdown(content: string): void {
     Text(content).fontSize(15).width('100%')
   }
 
-  private currentSurface(): A2uiSurface | undefined {
-    // 读取 version 让 ComponentV2 在增量消息到达时重新构建。
-    const ignored = this.controller.version;
-    return this.controller.surface(this.surfaceId);
-  }
-
   build() {
-    if (!this.hasContent()) {
-      Column() {
-        Text(this.emptyText)
-          .fontColor('#8A9199')
-          .fontSize(14)
-      }
-      .width('100%')
-      .padding(24)
+    if (this.roots.length === 0) {
+      Text(this.emptyText).fontColor('#8A9199').fontSize(14).padding(12)
+    } else if (this.embedded) {
+      this.content()
     } else {
       Scroll() {
-        Column({ space: 10 }) {
-          ForEach(this.rootIds(), (id: string) => {
-            this.renderRoot(id);
-          }, (id: string) => id)
-        }
-        .width('100%')
-        .padding(12)
+        this.content()
       }
       .width('100%')
       .layoutWeight(1)
+      .padding(12)
     }
   }
 
   @Builder
-  renderRoot(id: string): void {
-    if (this.nodeAt(id) !== undefined && this.currentSurface() !== undefined) {
-      this.renderNode(this.nodeAt(id) as A2uiComponentNode, this.currentSurface() as A2uiSurface, []);
+  content(): void {
+    Column({ space: 10 }) {
+      // 只在组件关系或模板行数变化时替换子树，输入回写保留焦点。
+      ForEach(this.roots, (item: A2uiInstance) => {
+        this.renderNode(item)
+      }, (item: A2uiInstance) => this.generation + ':' +
+        this.controller.surface(this.surfaceId)?.revision + ':' + item.node.id)
     }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
   }
 
   @Builder
-  renderNode(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
-    if (A2uiRenderGuard.canEnter(node.id, path)) {
-      this.renderNodeContent(node, surface, path.concat(node.id));
-    }
-  }
-
-  @Builder
-  renderNodeContent(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
-    if (node.type === 'markdown') {
-      this.markdownBuilder(this.textProp(node, 'text', this.textProp(node, 'content', '')))
-    } else if (node.type === 'text') {
-      Text(this.textProp(node, 'text', this.textProp(node, 'content', '')))
-        .fontSize(this.numberProp(node, 'fontSize', 15))
-        .fontColor(this.stringProp(node, 'color', '#182431'))
-        .fontWeight(this.boolProp(node, 'bold', false) ? FontWeight.Bold : FontWeight.Normal)
+  renderNode(item: A2uiInstance): void {
+    if (item.node.type === 'markdown') {
+      ForEach([this.label(item)], (content: string) => {
+        this.markdownBuilder(content)
+      }, (content: string) => content)
+    } else if (item.node.type === 'text' || item.node.type === 'icon') {
+      Text(item.node.type === 'icon' ? (ICONS.get(this.text(item, 'name')) ?? '•') : this.label(item))
+        .fontSize(Math.max(10, item.node.style?.fontSize ?? this.boundedValue(item, 'fontSize', 15, 40)))
+        .fontColor(item.node.style?.color ?? this.text(item, 'color', '#182431'))
+        .fontWeight(item.node.style?.bold || this.prop(item, 'bold') === true ? FontWeight.Bold : FontWeight.Normal)
+        .textAlign(this.textAlign(item))
+        .padding(item.node.style?.padding ?? 0)
+        .backgroundColor(item.node.style?.background ?? Color.Transparent)
+        .borderRadius(item.node.style?.radius ?? 0)
         .width('100%')
-    } else if (node.type === 'button') {
-      Button(this.textProp(node, 'text', this.textProp(node, 'label', '操作')))
-        .enabled(this.boolProp(node, 'enabled', true))
-        .onClick(() => this.emitPress(node))
-    } else if (node.type === 'buttonGroup') {
-      Row({ space: this.numberProp(node, 'gap', 8) }) {
-        this.renderChildren(node, surface, path)
+    } else if (item.node.type === 'button') {
+      Button({ type: ButtonType.Normal }) {
+        if (item.children.length > 0 && item.children[0].node.type !== 'text') {
+          this.renderNode(item.children[0])
+        } else {
+          Text(item.children.length ? this.label(item.children[0]) :
+            this.text(item, 'text', this.text(item, 'label', '操作')))
+            .fontColor(item.children[0]?.node.style?.color ?? item.node.style?.color ?? '#FFFFFF')
+            .fontSize(Math.max(10, item.children[0]?.node.style?.fontSize ?? 15))
+            .fontWeight(FontWeight.Medium)
+            .textAlign(TextAlign.Center)
+            .maxLines(2)
+        }
       }
+      .padding(item.node.style?.padding ?? 10)
       .width('100%')
-    } else if (node.type === 'row') {
-      Row({ space: this.numberProp(node, 'gap', 8) }) {
-        this.renderChildren(node, surface, path)
-      }
-      .width('100%')
-    } else if (node.type === 'column' || node.type === 'card' || node.type === 'confirm') {
-      Column({ space: 8 }) {
-        if (node.type === 'card' || node.type === 'confirm') {
-          if (this.textProp(node, 'title', '').length > 0) {
-            Text(this.textProp(node, 'title', '')).fontSize(16).fontWeight(FontWeight.Medium)
+      .borderRadius(item.node.style?.radius ?? 10)
+      .backgroundColor(item.node.style?.background ?? '#0A59F7')
+      .enabled(item.node.props.get('enabled') === undefined || this.prop(item, 'enabled') === true)
+      .onClick(() => this.controller.press(this.surfaceId, item.node.id, item.scope))
+    } else if (item.node.type === 'buttonGroup' || item.node.type === 'row') {
+      Row({ space: item.node.style?.gap ?? this.boundedValue(item, 'gap', 8, 48) }) {
+        ForEach(item.children, (child: A2uiInstance) => {
+          Column() {
+            this.renderNode(child)
           }
-          if (this.textProp(node, 'subtitle', this.textProp(node, 'message', '')).length > 0) {
-            Text(this.textProp(node, 'subtitle', this.textProp(node, 'message', '')))
-              .fontSize(13).fontColor('#69727D')
+          .layoutWeight(this.weight(child))
+        }, (child: A2uiInstance) => this.childKey(child))
+      }
+      .width('100%')
+      .alignItems(this.vertical(item))
+      .justifyContent(this.justify(item))
+      .padding(item.node.style?.padding ?? 0)
+      .backgroundColor(item.node.style?.background ?? Color.Transparent)
+      .borderRadius(item.node.style?.radius ?? 0)
+    } else if (item.node.type === 'column' || item.node.type === 'card' || item.node.type === 'confirm') {
+      Column({ space: item.node.style?.gap ?? 8 }) {
+        if (item.node.type !== 'column') {
+          if (this.text(item, 'title').length > 0) {
+            Text(this.text(item, 'title')).fontSize(16).fontWeight(FontWeight.Medium)
+          }
+          if (this.text(item, 'subtitle', this.text(item, 'message')).length > 0) {
+            Text(this.text(item, 'subtitle', this.text(item, 'message'))).fontSize(13).fontColor('#69727D')
           }
         }
-        this.renderChildren(node, surface, path)
-        if (node.type === 'confirm') {
+        this.renderChildren(item)
+        if (item.node.type === 'confirm') {
           Row({ space: 8 }) {
-            Button(this.textProp(node, 'cancelText', '取消'))
-               .onClick(() => this.controller.emitAction({
-                type: A2uiActionType.REJECT,
-                surfaceId: this.surfaceId,
-                componentId: node.id,
-                name: 'cancel'
+            Button(this.text(item, 'cancelText', '取消'))
+              .onClick(() => this.controller.emitAction({
+                type: A2uiActionType.REJECT, surfaceId: this.surfaceId, componentId: item.node.id, name: 'cancel'
               }))
-            Button(this.textProp(node, 'confirmText', '确认'))
-               .onClick(() => this.controller.emitAction({
-                type: A2uiActionType.CONFIRM,
-                surfaceId: this.surfaceId,
-                componentId: node.id,
-                name: 'confirm'
+            Button(this.text(item, 'confirmText', '确认'))
+              .onClick(() => this.controller.emitAction({
+                type: A2uiActionType.CONFIRM, surfaceId: this.surfaceId, componentId: item.node.id, name: 'confirm'
               }))
           }
         }
       }
       .width('100%')
-      .padding(node.type === 'card' || node.type === 'confirm' ? 14 : 0)
-      .backgroundColor(node.type === 'card' || node.type === 'confirm' ? '#F5F7FA' : Color.Transparent)
-      .borderRadius(node.type === 'card' || node.type === 'confirm' ? 12 : 0)
-    } else if (node.type === 'input') {
-      TextInput({
-        text: this.textProp(node, 'value', ''),
-        placeholder: this.textProp(node, 'placeholder', '')
-      })
+      .alignItems(this.horizontal(item))
+      .padding(item.node.style?.padding ?? (item.node.type === 'column' || item.node.style ? 0 : 14))
+      .backgroundColor(item.node.style?.background ?? (item.node.type === 'column' ? Color.Transparent : '#F5F7FA'))
+      .borderRadius(item.node.style?.radius ?? (item.node.type === 'column' ? 0 : 12))
+    } else if (item.node.type === 'input' || item.node.type === 'checkbox' || item.node.type === 'slider') {
+      this.input(item)
+    } else if (item.node.type === 'tabs' || item.node.type === 'choicePicker') {
+      this.options(item)
+    } else if (item.node.type === 'table' && item.node.table) {
+      this.dataTable(item.node.table)
+    } else if (item.node.type === 'list') {
+      if (this.text(item, 'direction') === 'horizontal') {
+        Scroll() {
+          Row({ space: item.node.style?.gap ?? 8 }) {
+            ForEach(item.children, (child: A2uiInstance) => {
+              Column() { this.renderNode(child) }.width(200)
+            }, (child: A2uiInstance) => this.childKey(child))
+          }
+          .alignItems(VerticalAlign.Top)
+        }
+        .scrollable(ScrollDirection.Horizontal)
         .width('100%')
-        .onChange((value: string) => { this.controller.changeValue(this.surfaceId, node.id, value); })
-    } else if (node.type === 'list') {
-      List() {
-        ForEach(this.listProp(node, 'items'), (item: string) => {
-          ListItem() { Text(item).padding(8) }
-        }, (item: string, index: number) => `${node.id}-${index}-${item}`)
-      }
-      .width('100%')
-    } else if (node.type === 'divider') {
-      Divider().strokeWidth(1).color('#E4E7ED').width('100%')
-    } else if (node.type === 'progress') {
-      Progress({ value: this.numberProp(node, 'value', 0), total: 100 })
+      } else {
+        Column({ space: item.node.style?.gap ?? 6 }) {
+          this.renderChildren(item)
+          ForEach(this.list(item), (value: string) => {
+            Text(value).padding(8)
+          }, (value: string, index: number) => index + ':' + value)
+        }
+        .alignItems(HorizontalAlign.Start)
         .width('100%')
-      if (this.textProp(node, 'label', '').length > 0) {
-        Text(this.textProp(node, 'label', '')).fontSize(12).fontColor('#69727D')
       }
-    } else if (node.type === 'badge') {
-      Text(this.textProp(node, 'text', ''))
-        .fontSize(12)
-        .fontColor('#FFFFFF')
+    } else if (item.node.type === 'divider') {
+      if (this.text(item, 'axis') === 'vertical') {
+        Divider().vertical(true).height(24).color(item.node.style?.background ?? '#E4E7ED')
+      } else {
+        Divider().strokeWidth(1).color(item.node.style?.background ?? '#E4E7ED').width('100%')
+      }
+    } else if (item.node.type === 'progress') {
+      Progress({ value: this.boundedValue(item, 'value', 0, 100), total: 100 }).width('100%')
+      if (this.text(item, 'label').length > 0) {
+        Text(this.text(item, 'label')).fontSize(12).fontColor('#69727D')
+      }
+    } else if (item.node.type === 'badge') {
+      Text(this.text(item, 'text')).fontSize(12).fontColor('#FFFFFF')
         .padding({ left: 8, right: 8, top: 3, bottom: 3 })
-        .backgroundColor(this.stringProp(node, 'color', '#0A59F7'))
-        .borderRadius(10)
-    } else if (node.type === 'image') {
-      Image(this.textProp(node, 'src', ''))
-        .alt(this.textProp(node, 'alt', ''))
-        .width(this.numberProp(node, 'width', 120))
-        .height(this.numberProp(node, 'height', 80))
-        .objectFit(ImageFit.Contain)
-    } else if (node.type === 'spacer') {
-      Blank().height(this.numberProp(node, 'height', 8))
-    } else if (node.type === 'datePicker') {
-      Text(this.textProp(node, 'value', '选择日期'))
-        .padding(10)
-         .onClick(() => this.controller.emitAction({
-          type: A2uiActionType.CHANGE,
-          surfaceId: this.surfaceId,
-          componentId: node.id,
-          name: 'date'
+        .backgroundColor(this.text(item, 'color', '#0A59F7')).borderRadius(10)
+    } else if (item.node.type === 'image') {
+      if (this.canLoad(item)) {
+        Image(this.text(item, 'src'))
+          .width(this.boundedValue(item, 'width', 120, 320)).height(this.boundedValue(item, 'height', 80, 320))
+          .objectFit(ImageFit.Contain)
+      } else {
+        Text(this.text(item, 'alt') || '图片').fontColor('#69727D').fontSize(12)
+      }
+    } else if (item.node.type === 'spacer') {
+      Blank().height(this.boundedValue(item, 'height', 8, 128))
+    } else if (item.node.type === 'datePicker') {
+      Text(this.text(item, 'value', '选择日期')).padding(10)
+        .onClick(() => this.controller.emitAction({
+          type: A2uiActionType.CHANGE, surfaceId: this.surfaceId, componentId: item.node.id, name: 'date'
         }))
     } else {
-      Text(`不支持的组件：${node.type}`)
-        .fontSize(12)
-        .fontColor('#8A9199')
+      Text('不支持的组件 ' + item.node.type).fontSize(12).fontColor('#8A9199')
     }
   }
 
   @Builder
-  renderChildren(node: A2uiComponentNode, surface: A2uiSurface, path: string[]): void {
-    ForEach(node.children, (childId: string) => {
-      if (surface.components.get(childId) !== undefined) {
-        this.renderNode(surface.components.get(childId) as A2uiComponentNode, surface, path);
+  renderChildren(item: A2uiInstance): void {
+    ForEach(item.children, (child: A2uiInstance) => {
+      this.renderNode(child)
+    }, (child: A2uiInstance) => this.childKey(child))
+  }
+
+  @Builder
+  input(item: A2uiInstance): void {
+    if (item.node.type === 'checkbox') {
+      Row({ space: 6 }) {
+        Checkbox().select(this.prop(item, 'value') === true)
+          .onChange((value: boolean) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
+        Text(this.text(item, 'label')).fontSize(15).fontColor('#182431').layoutWeight(1)
+      }.width('100%')
+    } else {
+      Column({ space: 4 }) {
+        if (this.text(item, 'label').length > 0) {
+          Text(this.text(item, 'label')).fontSize(13).fontColor('#69727D')
+        }
+        if (item.node.type === 'input') {
+          TextInput({ text: this.text(item, 'value'), placeholder: this.text(item, 'placeholder') })
+            .width('100%')
+            .onChange((value: string) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
+        } else {
+          Slider({
+            value: this.number(item, 'value', 0),
+            min: this.number(item, 'min', 0),
+            max: Math.max(this.number(item, 'min', 0) + 1, this.number(item, 'max', 100))
+          }).width('100%')
+            .onChange((value: number) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
+        }
       }
-    }, (childId: string) => childId)
+      .width('100%')
+      .alignItems(HorizontalAlign.Start)
+    }
   }
 
-  private emitPress(node: A2uiComponentNode): void {
-    this.controller.emitAction({
-      type: A2uiActionType.PRESS,
-      surfaceId: this.surfaceId,
-      componentId: node.id,
-      name: this.textProp(node, 'action', node.id)
-    });
+  @Builder
+  dataTable(rows: string[][]): void {
+    Scroll() {
+      Column() {
+        ForEach(rows, (row: string[], index: number) => {
+          Row() {
+            ForEach(row, (cell: string) => {
+              Text(cell)
+                .fontSize(14).fontColor('#182431').fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
+                .width(112).padding(8)
+            }, (_cell: string, column: number) => String(column))
+          }
+          .backgroundColor(index % 2 === 0 ? '#EDF3FA' : '#FFFFFF')
+        }, (_row: string[], index: number) => String(index))
+      }
+    }
+    .width('100%')
+    .align(Alignment.Start)
+    .scrollable(ScrollDirection.Horizontal)
   }
 
-  private textProp(node: A2uiComponentNode, key: string, fallback: string): string {
-    const value = this.prop(node, key);
+  @Builder
+  options(item: A2uiInstance): void {
+    Column({ space: 8 }) {
+      if (this.text(item, 'label')) {
+        Text(this.text(item, 'label')).fontSize(14).fontColor('#526175')
+      }
+      Flex({ wrap: FlexWrap.Wrap }) {
+        ForEach(item.node.options ?? [], (option: A2uiOption, index: number) => {
+          Button(this.optionLabel(item, option))
+            .fontSize(14)
+            .height(34)
+            .margin({ right: 6, bottom: 6 })
+            .fontColor(this.selected(item, option) ? '#FFFFFF' : '#225ABE')
+            .backgroundColor(this.selected(item, option) ? '#225ABE' : '#E9F1FF')
+            .onClick(() => { this.controller.selectOption(this.surfaceId, item.node.id, index, item.scope); })
+        }, (option: A2uiOption) => option.value)
+      }
+      .width('100%')
+      if (item.node.type === 'tabs') {
+        ForEach(item.children, (child: A2uiInstance) => {
+          if (this.selectedTab(item) === child.node.id) {
+            this.renderNode(child)
+          }
+        }, (child: A2uiInstance) => this.childKey(child))
+      }
+    }
+    .alignItems(HorizontalAlign.Start)
+    .width('100%')
+  }
+
+  private optionLabel(item: A2uiInstance, option: A2uiOption): string {
+    const version = this.controller.version;
+    return this.controller.optionLabel(this.surfaceId, option, item.scope);
+  }
+
+  private selectedTab(item: A2uiInstance): string {
+    const index = this.number(item, 'value', 0);
+    return item.node.options?.[index]?.value ?? item.node.options?.[0]?.value ?? '';
+  }
+
+  private selected(item: A2uiInstance, option: A2uiOption): boolean {
+    if (item.node.type === 'tabs') { return this.selectedTab(item) === option.value; }
+    return A2uiChoices.selected(this.prop(item, 'value'), option.value);
+  }
+
+  private childKey(item: A2uiInstance): string {
+    return item.scope.length + ':' + item.scope + item.node.id;
+  }
+
+  private prop(item: A2uiInstance, key: string): Object | undefined {
+    const version = this.controller.version;
+    return this.controller.resolve(this.surfaceId, item.node.id, key, item.scope);
+  }
+
+  private text(item: A2uiInstance, key: string, fallback: string = ''): string {
+    const value = this.prop(item, key);
     return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : fallback;
   }
 
-  private stringProp(node: A2uiComponentNode, key: string, fallback: string): string {
-    return this.textProp(node, key, fallback);
+  private label(item: A2uiInstance): string {
+    return this.text(item, 'text', this.text(item, 'content'));
   }
 
-  private numberProp(node: A2uiComponentNode, key: string, fallback: number): number {
-    const value = this.prop(node, key);
-    if (typeof value !== 'number' && typeof value !== 'string') { return fallback; }
-    const parsed = Number(value);
+  private number(item: A2uiInstance, key: string, fallback: number): number {
+    const value = this.prop(item, key);
+    const parsed = typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN;
     return Number.isFinite(parsed) ? parsed : fallback;
   }
 
-  private boolProp(node: A2uiComponentNode, key: string, fallback: boolean): boolean {
-    const value = this.prop(node, key);
-    return typeof value === 'boolean' ? value : fallback;
+  private boundedValue(item: A2uiInstance, key: string, fallback: number, max: number): number {
+    return Math.min(max, Math.max(0, this.number(item, key, fallback)));
   }
 
-  private listProp(node: A2uiComponentNode, key: string): string[] {
-    const value = this.prop(node, key);
-    if (value === undefined || !Array.isArray(value)) { return []; }
-    return (value as Object[]).map((item: Object) => String(item));
+  private list(item: A2uiInstance): string[] {
+    const values = this.prop(item, 'items');
+    if (!Array.isArray(values)) { return []; }
+    return (values as Object[]).slice(0, 128).filter((v: Object) =>
+      typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean').map((v: Object) => String(v));
   }
 
-  private prop(node: A2uiComponentNode, key: string): Object | undefined {
-    const surface = this.currentSurface();
-    return surface ? A2uiBinding.resolve(node.props.get(key), surface.data) : undefined;
+  private canLoad(item: A2uiInstance): boolean {
+    const url = this.text(item, 'src');
+    return /^https:\/\/[^/?#\s\\]+(?:[/?#][^\s\\]*)?$/i.test(url) && this.allowImage(url);
   }
 
-  private hasContent(): boolean {
-    const surface = this.currentSurface();
-    return surface !== undefined && surface.rootIds.length > 0;
+  private weight(item: A2uiInstance): number {
+    if (item.node.type === 'icon' || item.node.type === 'divider') { return 0.16; }
+    return Math.max(0.1, item.node.style?.weight ?? 1);
   }
 
-  private rootIds(): string[] {
-    const surface = this.currentSurface();
-    return surface === undefined ? [] : surface.rootIds;
+  private textAlign(item: A2uiInstance): TextAlign {
+    const align = item.node.style?.textAlign;
+    if (align === 'right' || align === 'trailing' || align === 'end') { return TextAlign.End; }
+    return align === 'center' ? TextAlign.Center : TextAlign.Start;
   }
 
-  private nodeAt(id: string): A2uiComponentNode | undefined {
-    const surface = this.currentSurface();
-    return surface === undefined ? undefined : surface.components.get(id);
+  private horizontal(item: A2uiInstance): HorizontalAlign {
+    const align = item.node.style?.align;
+    if (align === 'end' || align === 'trailing') { return HorizontalAlign.End; }
+    return align === 'center' ? HorizontalAlign.Center : HorizontalAlign.Start;
+  }
+
+  private vertical(item: A2uiInstance): VerticalAlign {
+    const align = item.node.style?.align;
+    if (align === 'start') { return VerticalAlign.Top; }
+    return align === 'end' ? VerticalAlign.Bottom : VerticalAlign.Center;
+  }
+
+  private justify(item: A2uiInstance): FlexAlign {
+    const justify = item.node.style?.justify;
+    if (justify === 'center') { return FlexAlign.Center; }
+    if (justify === 'end') { return FlexAlign.End; }
+    return justify === 'spaceBetween' || justify === 'space-between' ? FlexAlign.SpaceBetween : FlexAlign.Start;
   }
 }

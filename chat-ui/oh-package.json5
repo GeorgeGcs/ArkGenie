@@ -6,6 +6,7 @@
   "author": "arkgenie",
   "license": "Apache-2.0",
   "dependencies": {
-    "@arkgenie/core": "file:../core"
+    "@arkgenie/core": "file:../core",
+    "@arkgenie/genui": "file:../genui"
   }
 }

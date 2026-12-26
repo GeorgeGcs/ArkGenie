@@ -25,3 +25,15 @@ SSE 解析回归覆盖多行数据、逐字符分片、LF/CRLF/CR、BOM、空事
 Markdown 用例覆盖行内样式、链接目标、匹配长度不同的代码标记、围栏缩进和逐字符更新。绑定用例执行 JSON Pointer、数据副本更新及 RendererController 的真实非 UI 代码，验证输入回写先于 change 事件；不模拟 ArkUI Span 布局或设备输入行为。模型及解析器的 strict 类型检查统一由 `check:core` 执行。
 
 这些检查不验证 ArkUI 响应式行为、ArkTS 严格语法兼容性、真实 Preferences 文件系统或设备生命周期。ArkTS 编译由 DevEco 构建检查，设备行为需在目标设备上测试。
+
+## Markdown 与卡片
+
+`markdown-table.test.cjs` 对比逐字符输入和一次解析的结果，覆盖表格分隔行、行内代码、转义、任务列表和容量限制。`card-stream.test.cjs` 覆盖 JSON 分片、围栏闭合、中途取消、同一回复多卡片和示例事件。`agenui.test.cjs` 覆盖 v0.9 组件图、模板路径、选择器、格式化、局部更新和事件参数。
+
+如需验证 [AGenUI 示例](https://github.com/AGenUI/AGenUI/tree/66333730bdd934694caa99bc3c42fa0796438bf7)，在仓库外检出该版本，然后在 ArkGenie 根目录运行以下命令。
+
+```sh
+node tests/verify-agenui.cjs ../AGenUI
+```
+
+脚本从 `samples/protocols` 读取 12 个场景，从 Playground 读取 16 个组件示例，另检查数据先到、输入框和复选框同步 3 个交互样例。它会解析分片、展开组件树、读取属性并触发本地事件。界面布局和触摸操作可在模拟器中按[快速开始](../docs/guide/quick-start.md)复测。

@@ -1,4 +1,7 @@
-import { ChatTransport, MockTransport, OpenAiCompatibleProvider } from '@arkgenie/core';
+import { common } from '@kit.AbilityKit';
+import { util } from '@kit.ArkTS';
+import { ChatRequest, ChatTransport, MockTransport, OpenAiCompatibleProvider } from '@arkgenie/core';
+import { DemoReplies } from './DemoReplies';
 
 /** Demo 运行配置。默认 Mock，宿主只需修改这一处即可切换真实服务。 */
 export class DemoConfig {
@@ -7,9 +10,12 @@ export class DemoConfig {
   static apiKey: string = '';
   static model: string = 'deepseek-chat';
 
-  static createTransport(): ChatTransport {
+  static createTransport(context: common.Context): ChatTransport {
     if (DemoConfig.useMock || DemoConfig.apiKey.trim().length === 0) {
-      return new MockTransport();
+      const read = (name: string): string => util.TextDecoder.create('utf-8')
+        .decodeToString(context.resourceManager.getRawFileContentSync('cards/' + name + '.json'));
+      const replies = new DemoReplies(read('packing'), read('train'), read('route'));
+      return new MockTransport(30, (request: ChatRequest) => replies.reply(request));
     }
     return new OpenAiCompatibleProvider({
       baseUrl: DemoConfig.baseUrl,

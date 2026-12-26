@@ -27,13 +27,16 @@ class MockChatTask implements ChatTask {
 export class MockTransport implements ChatTransport {
   private intervalMs: number;
 
-  constructor(intervalMs: number = 60) {
+  private reply?: (request: ChatRequest) => string;
+
+  constructor(intervalMs: number = 60, reply?: (request: ChatRequest) => string) {
+    this.reply = reply;
     this.intervalMs = intervalMs;
   }
 
   send(request: ChatRequest, callbacks: StreamCallbacks): ChatTask {
-    // 按词切分并保留空白分隔符，模拟逐词输出
-    const tokens = DEMO_REPLY.split(/(\s+)/);
+    // 自定义回复可能是一长行协议数据，按 Unicode 码点分片。
+    const tokens = this.reply ? (this.reply(request).match(/[\s\S]{1,32}/gu) ?? []) : DEMO_REPLY.split(/(\s+)/);
     let index = 0;
     let fullText = '';
     let cancelled = false;

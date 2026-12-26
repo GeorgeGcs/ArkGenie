@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Changed
+- 卡片图片默认关闭。已有应用如需显示远程图片，请用 `A2uiSurfaceView.allowImage` 或 `ChatView.allowCardImage` 放行所需 HTTPS 地址。
 - SSE 默认按空行划分事件；省略空行的旧网关需配置 `eventMode: 'line'`。
 - 整理代码注释、使用文档和构建环境说明。
 
@@ -21,6 +22,10 @@
 - 内存快照的嵌套 metadata 与调用方隔离，防止未保存的外部修改污染持久化快照。
 
 ### Added
+- 对话支持多个 `a2ui` 代码块、增量渲染和动作回调。`enableCards` 默认关闭。
+- 支持 A2UI v0.9 的四类消息和 16 种原生组件，包括列表模板、选择器、页签和表格。
+- 原生 Markdown 增加表格及任务列表。可选的 `@arkgenie/rich-markdown` 接入公式和代码高亮。
+- `MockTransport` 支持自定义回复函数。示例可离线体验清单、车次和路线选择。
 - 移植 markdown-it 的代码跨度、转义和代码围栏规则；增加原生行内粗体、斜体和链接事件。
 - 移植 jsonpointer 的路径解析与读写逻辑，支持 GenUI 属性绑定、局部数据更新和输入回写；更新前校验数据副本，拒绝操作保留原状态。
 - GenUI 提供 Markdown 渲染插槽，示例复用聊天模块的 MarkdownRenderer。

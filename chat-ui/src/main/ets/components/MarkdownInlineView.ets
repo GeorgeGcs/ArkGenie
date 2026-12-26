@@ -8,6 +8,7 @@ export struct MarkdownInlineView {
   @Param textSize: Length = 15;
   @Param color: ResourceColor = '#182431';
   @Param bold: boolean = false;
+  @Param alignment: TextAlign = TextAlign.Start;
   @Event onLink: (url: string) => void = () => {};
 
   build() {
@@ -24,7 +25,7 @@ export struct MarkdownInlineView {
     }
     .fontSize(this.textSize)
     .fontColor(this.color)
-    .textAlign(TextAlign.Start)
+    .textAlign(this.alignment)
     .width('100%')
   }
 }

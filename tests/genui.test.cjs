@@ -187,29 +187,30 @@ test('pure render guard stops cycles and level 65 without blocking shared nodes 
   assert.equal(ancestors.length, 63);
 });
 
-// ArkUI DSL is NOT transpiled/executed here. These limited source contracts only verify wiring.
-test('renderer source contract wires guarded root/child recursion and immutable branch paths', () => {
-  const source = fs.readFileSync(path.resolve(__dirname, '../genui/src/main/ets/A2uiRenderer.ets'), 'utf8');
-  assert.match(source, /this\.renderNode\(this\.nodeAt\(id\)[^\n]+, \[\]\)/);
-  assert.match(source, /if \(A2uiRenderGuard\.canEnter\(node\.id, path\)\)\s*\{\s*this\.renderNodeContent\(node, surface, path\.concat\(node\.id\)\)/);
-  assert.match(source, /this\.renderNode\(surface\.components\.get\(childId\)[^\n]+, surface, path\)/);
-  assert.equal((source.match(/this\.renderChildren\(node, surface, path\)/g) || []).length, 3);
-  assert.equal((source.match(/this\.renderNodeContent\(/g) || []).length, 1);
+test('layout expands shared children independently and stops recursive paths even after external mutation', () => {
+  const { A2uiRendererController } = createLoader()('genui/src/main/ets/A2uiRendererController.ets');
+  const controller = new A2uiRendererController();
+  for (const node of [component('root', ['a', 'b']), component('a', ['leaf']), component('b', ['leaf']), component('leaf')]) {
+    assert.deepEqual(controller.apply({op: A2uiOp.UPSERT_COMPONENT, surfaceId: 's', component: node}), []);
+  }
+  const roots = controller.roots('s');
+  assert.deepEqual(roots.map(item => item.node.id), ['root']);
+  assert.deepEqual(roots[0].children.map(item => item.children[0].node.id), ['leaf', 'leaf']);
+  controller.surface('s').components.get('leaf').children.push('root');
+  assert.deepEqual(controller.roots('s'), []);
 });
 
-test('renderer source contract puts the view surfaceId on every action path', () => {
+test('ArkUI forwards the current surface and the list item scope on all interaction paths', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../genui/src/main/ets/A2uiRenderer.ets'), 'utf8');
   const actions = [...source.matchAll(/this\.controller\.emitAction\(\{([\s\S]*?)\}\)/g)].map(match => match[1]);
-  assert.equal(actions.length, 4, 'confirm/reject, date change and button press');
-  assert.equal((source.match(/this\.controller\.emitAction\(/g) || []).length, actions.length);
   assert.deepEqual(actions.map(action => action.match(/type: A2uiActionType\.(\w+)/)[1]).sort(),
-    ['CHANGE', 'CONFIRM', 'PRESS', 'REJECT']);
+    ['CHANGE', 'CONFIRM', 'REJECT']);
   for (const action of actions) {
     assert.match(action, /surfaceId:\s*this\.surfaceId\s*,/);
-    assert.match(action, /componentId:\s*node\.id\s*,/);
+    assert.match(action, /componentId:\s*item.node\.id\s*,/);
   }
-  assert.match(source, /\.onClick\(\(\) => this\.emitPress\(node\)\)/);
-  assert.match(source, /this\.controller\.changeValue\(this\.surfaceId, node\.id, value\)/);
+  assert.match(source, /this\.controller\.press\(this\.surfaceId, item\.node\.id, item\.scope\)/);
+  assert.equal((source.match(/this\.controller\.changeValue\(this\.surfaceId, item\.node\.id, value, item\.scope\)/g) || []).length, 3);
 });
 
 test('A2uiAction type contract requires surfaceId (TypeScript AST, not ArkTS compilation)', () => {
