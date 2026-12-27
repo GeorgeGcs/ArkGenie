@@ -2,7 +2,7 @@
 
 HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown、数学公式和可交互的 ArkUI 卡片。
 
-[快速接入](docs/guide/quick-start.md) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例) · [构建发行包](#构建发行包)
+**[下载 1.1.0](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例) · [构建发行包](#构建发行包)
 
 | 原生排版 | 增强排版 | 动态双卡 |
 | :---: | :---: | :---: |
@@ -24,6 +24,18 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 | [![路线对比页签，表格展示两条路线的里程](docs/images/route-compare.jpeg)](docs/images/route-compare.jpeg) | [![切换到出发提醒，勾选看湖、登高、拍照并获得推荐](docs/images/route-result.jpeg)](docs/images/route-result.jpeg) | [![徒步清单的三项装备全部勾选，检查结果已更新](docs/images/packing.jpeg)](docs/images/packing.jpeg) |
 
 以上均为 HarmonyOS 6.0.2（API 22）手机模拟器截图，点击可看原图。示例应用可离线运行。另见[本地 SSE 双卡片](docs/images/sse-cards.jpeg)和[原生长代码折叠](docs/images/code-block.jpeg)。
+
+## 下载发行包
+
+**ArkGenie 1.1.0** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.0)
+
+| 文件 | 用途 | 下载 |
+| --- | --- | --- |
+| `ArkGenie-1.1.0-HAR.zip` | 四个编译好的 HAR、两套接入配置和示例数据 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-HAR.zip) |
+| `ArkGenie-1.1.0-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-Demo-unsigned.hap) |
+| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/SHA256SUMS) |
+
+接入已有工程请下载 `ArkGenie-1.1.0-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
 
 ## 组件模块
 
@@ -57,7 +69,22 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 ## 接入应用
 
-可以使用源码或[本地 HAR](docs/guide/quick-start.md#使用本地-har)。以下为源码依赖，路径按宿主工程位置调整。
+### 使用本地 HAR
+
+解压[发行包](#下载发行包)，从 `libs/` 中选取所需文件，复制到宿主工程根目录的 `libs/`。
+
+| 功能 | 需要的文件 | 包内配置目录 |
+| --- | --- | --- |
+| 原生 Markdown、流式对话和动态卡片 | `core.har`、`genui.har`、`chat_ui.har` | `examples/native/` |
+| 另加公式和语法高亮 | 上述三个文件及 `rich_markdown.har` | `examples/enhanced/` |
+
+1. 将所选配置目录中 `oh-package.json5` 的 `dependencies` 和 `overrides` 合入宿主根目录的同名文件。保留 `overrides`，让模块间的依赖指向本地 HAR。
+2. 将该目录中 `entry/oh-package.json5` 的 `dependencies` 合入宿主的 `entry/oh-package.json5`。根目录使用 `file:./libs/`，`entry` 使用 `file:../libs/`。保留宿主原有的包名、版本和其他依赖。
+3. 在宿主根目录执行 `ohpm install`，再在 DevEco Studio 中同步工程。完整配置见[本地 HAR 接入示例](docs/guide/quick-start.md#使用本地-har)。
+
+### 使用源码
+
+如果直接依赖仓库源码，将以下依赖合入宿主模块的 `oh-package.json5`，路径按模块位置调整。每个模块只选一种接入方式。
 
 ```json5
 {
@@ -69,6 +96,10 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 }
 ```
 
+### 添加对话页面
+
+将下面的代码放到 `entry/src/main/ets/pages/Index.ets`。运行后点击建议问题即可看到本地流式回复，无需 API Key。
+
 ```ts
 import { ChatController, MockTransport } from '@arkgenie/core';
 import { ChatView } from '@arkgenie/chat-ui';
@@ -79,14 +110,23 @@ struct Index {
   private controller: ChatController = new ChatController(new MockTransport());
 
   build() {
-    ChatView({
-      controller: this.controller,
-      enableCards: true,
-      suggestedPrompts: ['如何接入模型服务？']
-    })
+    Column() {
+      ChatView({
+        controller: this.controller,
+        enableCards: true,
+        suggestedPrompts: ['如何接入模型服务？']
+      })
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
   }
 }
 ```
+
+默认使用原生 Markdown。选择增强配置后，按[增强 Markdown 示例](docs/guide/api.md#增强-markdown)定义 `rich`，在 `ChatView` 中设置 `markdownBuilder: rich`。`enableCards: true` 允许在回复中渲染 [`a2ui` 卡片](docs/guide/a2ui.md#在对话中显示卡片)。
+
+### 连接模型服务
 
 使用 OpenAI Chat Completions 兼容服务时，可以这样创建传输实例。
 

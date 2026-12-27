@@ -22,7 +22,7 @@
 
 ## 在页面中使用
 
-宿主先添加 `@arkgenie/core` 和 `@arkgenie/chat-ui` 的本地源码或 HAR 依赖，见仓库 README。
+先[配置本地 HAR](#使用本地-har)或添加源码依赖。在 `@Entry` 页面的 `build()` 中使用 `Column` 作为根容器，将 `ChatView` 放在其中。
 
 ```ts
 import { ChatController, MockTransport } from '@arkgenie/core';
@@ -34,7 +34,16 @@ struct Index {
   private controller: ChatController = new ChatController(new MockTransport());
 
   build() {
-    ChatView({ controller: this.controller })
+    Column() {
+      ChatView({
+        controller: this.controller,
+        enableCards: true,
+        suggestedPrompts: ['如何接入模型服务？']
+      })
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .height('100%')
   }
 }
 ```
