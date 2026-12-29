@@ -1,4 +1,5 @@
-import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, ChatCardCache } from './AssistantContent';
+import { ChatCardCache } from './ChatCardCache';
+import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
 import { MessageBubble, MessageReference, ToolCallItem } from './MessageBubble';
@@ -10,7 +11,7 @@ export struct MessageList {
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
   @Event onCardAction: CardActionHandler = () => {};
-  private cardCache: ChatCardCache = new ChatCardCache();
+  @Param cardCache: ChatCardCache = new ChatCardCache();
   @Param theme: ChatTheme = ChatTheme.default();
   @Param referencesFor: (message: ChatMessage) => MessageReference[] = (_message: ChatMessage) => [];
   @Param toolCallsFor: (message: ChatMessage) => ToolCallItem[] = (_message: ChatMessage) => [];

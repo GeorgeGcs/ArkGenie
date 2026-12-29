@@ -1,0 +1,98 @@
+import { cards, DemoExample, markdown } from '../config/DemoExamples';
+
+@ComponentV2
+export struct DemoGallery {
+  @Event onSelect: (example: DemoExample) => void = () => {};
+  @Event onHistory: () => void = () => {};
+
+  @Builder
+  heading(title: string): void {
+    Text(title)
+      .fontSize(19).fontWeight(FontWeight.Bold).fontColor('#171A20')
+      .margin({ left: 4, bottom: 12 })
+  }
+
+  @Builder
+  arrow(): void {
+    SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(15).fontColor(['#A4AAB3'])
+  }
+
+  @Builder
+  feature(item: DemoExample): void {
+    Button({ type: ButtonType.Normal }) {
+      Column() {
+        Row() {
+          SymbolGlyph(item.icon()).fontSize(28).fontColor([item.color])
+          Blank()
+          this.arrow()
+        }.width('100%').margin({ bottom: 12 })
+        Text(item.title).fontSize(17).fontWeight(FontWeight.Medium).fontColor('#171A20')
+        Text(item.detail).fontSize(12).fontColor('#656C78').margin({ top: 4 })
+      }.width('100%').alignItems(HorizontalAlign.Start)
+    }
+    .layoutWeight(1)
+    .padding(15)
+    .backgroundColor('#FFFFFF')
+    .borderRadius(18)
+    .accessibilityText(item.title + '，' + item.detail)
+    .onClick(() => this.onSelect(item))
+  }
+
+  @Builder
+  exampleRow(item: DemoExample): void {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 14 }) {
+        SymbolGlyph(item.icon()).fontSize(23).fontColor([item.color])
+        Column({ space: 3 }) {
+          Text(item.title).fontSize(16).fontWeight(FontWeight.Medium).fontColor('#171A20')
+          Text(item.detail).fontSize(12).fontColor('#656C78')
+        }
+        .alignItems(HorizontalAlign.Start)
+        .layoutWeight(1)
+        this.arrow()
+      }.width('100%')
+    }
+    .width('100%')
+    .padding({ left: 17, right: 15, top: 11, bottom: 11 })
+    .backgroundColor('#FFFFFF')
+    .borderRadius(0)
+    .accessibilityText(item.title + '，' + item.detail)
+    .onClick(() => this.onSelect(item))
+  }
+
+  build() {
+    Scroll() {
+      Column() {
+        Row() {
+          Text('ArkGenie').fontSize(32).fontWeight(FontWeight.Bold).fontColor('#15181D')
+          Blank()
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.clock_arrow_2_circlepath')).fontSize(22).fontColor(['#252932'])
+          }
+          .width(40).height(40).backgroundColor('#FFFFFF')
+          .accessibilityText('历史对话')
+          .onClick(() => this.onHistory())
+        }
+        .width('100%').padding({ left: 4, top: 12, bottom: 22 })
+        this.heading('Markdown')
+        Row({ space: 12 }) {
+          ForEach(markdown, (item: DemoExample) => {
+            this.feature(item)
+          }, (item: DemoExample) => item.title)
+        }.width('100%').margin({ bottom: 22 })
+        this.heading('生成式 UI')
+        Column() {
+          ForEach(cards, (item: DemoExample, index: number) => {
+            if (index > 0) {
+              Divider().strokeWidth(1).color('#F0F1F4').padding({ left: 54, right: 16 })
+            }
+            this.exampleRow(item)
+          }, (item: DemoExample) => item.title)
+        }.width('100%').borderRadius(18).backgroundColor('#FFFFFF').clip(true)
+      }
+      .alignItems(HorizontalAlign.Start)
+      .width('100%')
+      .padding({ left: 16, right: 16, bottom: 12 })
+    }.width('100%').height('100%').align(Alignment.Top).scrollBar(BarState.Off)
+  }
+}

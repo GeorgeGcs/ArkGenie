@@ -210,8 +210,18 @@ test('ArkUI forwards the current surface and the list item scope on all interact
     assert.match(action, /componentId:\s*item.node\.id\s*,/);
   }
   assert.match(source, /this\.controller\.press\(this\.surfaceId, item\.node\.id, item\.scope\)/);
+  const inputs = [...source.matchAll(/\.onChange\(\(value: (\w+)\) => \{\s*this\.updateInput\(item, value\);/g)];
+  assert.deepEqual(inputs.map(match => match[1]).sort(), ['boolean', 'number', 'string']);
+  assert.match(source, /this\.updateInput\(item, this\.prop\(item, 'value'\) !== true\)/);
+  assert.match(source, /if \(this\.prop\(item, 'value'\) !== value\) \{\s*this\.controller\.changeValue\(/);
+  const choices = [...source.matchAll(/this\.controller\.selectOption\((.+)\);/g)];
+  assert.equal(choices.length, 2);
+  for (const match of choices) {
+    assert.equal(match[1], 'this.surfaceId, item.node.id, index, item.scope');
+  }
+  // The clock, date dialog and shared input handler are the three model write paths.
   const writes = [...source.matchAll(/(?:this\.)?controller\.changeValue\((.+)\);/g)].map(m => m[1]);
-  assert.equal(writes.length,5);
+  assert.equal(writes.length, 3);
   for (const args of writes) {
     assert.match(args,/^(?:this\.surfaceId|id), item\.node\.id, (?:value|picker\.encode\(bounded\)), item\.scope$/);
   }

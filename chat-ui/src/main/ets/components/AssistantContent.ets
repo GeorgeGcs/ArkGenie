@@ -1,7 +1,8 @@
 import { ChatMessage, MessageContentType, MessageRole, MessageStatus } from '@arkgenie/core';
 import { A2uiAction, A2uiRendererController, A2uiSurfaceView } from '@arkgenie/genui';
 import { ChatTheme } from '../theme/ChatTheme';
-import { ChatContentParser, ChatContentPart } from './ChatContentParser';
+import { ChatCardCache } from './ChatCardCache';
+import { ChatContentPart } from './ChatContentParser';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -27,6 +28,7 @@ export const nativeMarkdown: WrappedBuilder<[MarkdownRenderContext]> = wrapBuild
 struct MarkdownSlot {
   @Require @Param content: string;
   @Param streaming: boolean = false;
+  @Param standalone: boolean = false;
   @Require @Param theme: ChatTheme;
   @Require @Param renderer: WrappedBuilder<[MarkdownRenderContext]>;
   @Event onLink: (url: string) => void = () => {};
@@ -53,29 +55,23 @@ struct MarkdownSlot {
   }
 
   build() {
-    ForEach([this.revision], (_revision: number) => {
-      this.renderer.builder(this.context)
-    }, (revision: number) => String(revision))
-  }
-}
-
-/** 消息列表回收气泡后，重新滚入视口的卡片仍保留本次对话中的输入。 */
-export class ChatCardCache {
-  private parsers: WeakMap<ChatMessage, ChatContentParser> = new WeakMap();
-
-  get(message: ChatMessage): ChatContentParser {
-    let parser = this.parsers.get(message);
-    if (!parser || message.status === MessageStatus.SENDING) {
-      parser = new ChatContentParser();
-      this.parsers.set(message, parser);
+    Column() {
+      ForEach([this.revision], (_revision: number) => {
+        this.renderer.builder(this.context)
+      }, (revision: number) => String(revision))
     }
-    return parser;
+    .width('100%')
+    .alignItems(HorizontalAlign.Start)
+    .padding(this.standalone ? 16 : 0)
+    .backgroundColor(this.standalone ? this.theme.assistantBubbleColor : Color.Transparent)
+    .borderRadius(this.standalone ? this.theme.bubbleRadius : 0)
   }
 }
 
 @ObservedV2
 class MessageSegment {
   @Trace part: ChatContentPart;
+  @Trace showSource: boolean = false;
 
   constructor(part: ChatContentPart) {
     this.part = part;
@@ -137,13 +133,36 @@ export struct AssistantContent {
     MarkdownSlot({ content: content, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder })
   }
 
+  @Builder
+  fallback(segment: MessageSegment): void {
+    if (this.theme.fullWidthReplies) {
+      Button({ type: ButtonType.Normal }) {
+        Row({ space: 8 }) {
+          SymbolGlyph($r('sys.symbol.code')).fontSize(18).fontColor([this.theme.controlColor])
+          Text(this.message.status === MessageStatus.CANCELLED ? '卡片未生成完整' : '无法显示卡片')
+            .fontSize(14).fontColor(this.theme.controlColor).layoutWeight(1)
+          Text(segment.showSource ? '收起原文' : '查看原文').fontSize(14).fontColor(this.theme.quoteBorderColor)
+        }.width('100%')
+      }
+      .width('100%').padding(12).borderRadius(14).backgroundColor(this.theme.assistantBubbleColor)
+      .onClick(() => { segment.showSource = !segment.showSource; })
+    }
+    if (!this.theme.fullWidthReplies || segment.showSource) {
+      Text(segment.part.text).fontSize(13).fontFamily('monospace')
+        .fontColor(this.theme.codeTextColor).padding(8).width('100%')
+        .backgroundColor(this.theme.codeBlockBackground).borderRadius(6)
+        .copyOption(CopyOptions.InApp)
+    }
+  }
+
   build() {
-    Column({ space: 8 }) {
+    Column({ space: this.theme.fullWidthReplies ? 12 : 8 }) {
       if (this.message.status === MessageStatus.SENDING) {
         Text('正在思考…').fontSize(this.theme.fontSize).fontColor(this.theme.hintTextColor)
       } else if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
         MarkdownSlot({
           content: this.message.content, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
+          standalone: this.theme.fullWidthReplies,
           streaming: this.message.role === MessageRole.ASSISTANT && this.message.isStreaming
         })
       } else {
@@ -160,12 +179,11 @@ export struct AssistantContent {
           } else if (segment.part.kind === 'pending') {
             Text('正在生成卡片…').fontSize(13).fontColor(this.theme.hintTextColor)
           } else if (segment.part.kind === 'code') {
-            Text(segment.part.text).fontSize(13).fontFamily('monospace')
-              .fontColor(this.theme.codeTextColor).padding(8).width('100%')
-              .backgroundColor(this.theme.codeBlockBackground).borderRadius(6)
+            this.fallback(segment)
           } else {
             MarkdownSlot({
               content: segment.part.text, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
+              standalone: this.theme.fullWidthReplies && this.segments.length === 1,
               streaming: this.message.isStreaming && segment === this.segments[this.segments.length - 1]
             })
           }

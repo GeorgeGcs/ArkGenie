@@ -9,6 +9,7 @@ export class ChatTheme {
   hintTextColor: ResourceColor = '#99182431';
   bubbleRadius: Length = 12;
   bubbleMaxWidthPercent: string = '78%';
+  fullWidthReplies: boolean = false;
   fontSize: Length = 15;
   cursorColor: ResourceColor = '#0A59F7';
   codeBlockBackground: ResourceColor = '#E9EDF2';
@@ -19,6 +20,24 @@ export class ChatTheme {
 
   static default(): ChatTheme {
     return new ChatTheme();
+  }
+
+  static reading(): ChatTheme {
+    const theme = new ChatTheme();
+    theme.backgroundColor = '#F2F3F5';
+    theme.composerBackground = theme.backgroundColor;
+    theme.assistantBubbleColor = '#FFFFFF';
+    theme.assistantTextColor = '#181C23';
+    theme.userBubbleColor = '#1765E9';
+    theme.quoteBorderColor = theme.userBubbleColor;
+    theme.hintTextColor = '#68717E';
+    theme.codeBlockBackground = '#EEF1F6';
+    theme.quoteBackground = '#F7F9FC';
+    theme.fontSize = 16;
+    theme.bubbleRadius = 18;
+    theme.bubbleMaxWidthPercent = '88%';
+    theme.fullWidthReplies = true;
+    return theme;
   }
 
   static dark(): ChatTheme {

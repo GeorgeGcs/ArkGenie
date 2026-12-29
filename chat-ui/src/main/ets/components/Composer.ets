@@ -7,7 +7,7 @@ import { submitComposerDraft } from './ComposerSubmission';
 export struct Composer {
   @Param isGenerating: boolean = false;
   @Param theme: ChatTheme = ChatTheme.default();
-  @Param placeholder: string = '给 ArkGenie 发送消息…';
+  @Param placeholder: string = '给 ArkGenie 发送消息';
   @Param enableVoice: boolean = false;
   @Param enableAttachment: boolean = false;
   @Param submitOnEnter: boolean = true;
@@ -23,65 +23,72 @@ export struct Composer {
   };
   @Local private inputText: string = '';
 
-  build() {
-    Row({ space: 8 }) {
-      if (this.enableVoice) {
-        Text('🎙')
-          .fontSize(20)
-          .fontColor(this.theme.controlColor)
-          .width(32)
-          .height(36)
-          .textAlign(TextAlign.Center)
-          .onClick(() => {
-            this.onVoice();
-          })
-      }
-      if (this.enableAttachment) {
-        Text('📎')
-          .fontSize(20)
-          .fontColor(this.theme.controlColor)
-          .width(32)
-          .height(36)
-          .textAlign(TextAlign.Center)
-          .onClick(() => {
-            this.onAttachment();
-          })
-      }
-      TextArea({ text: $$this.inputText, placeholder: this.placeholder })
-        .layoutWeight(1)
-        .height(76)
-        .fontSize(this.theme.fontSize)
-        .backgroundColor(this.theme.assistantBubbleColor)
-        .borderRadius(14)
-        .padding({ left: 14, right: 14, top: 8, bottom: 8 })
-        .maxLength(20000)
-        .onSubmit(() => {
-          if (this.submitOnEnter) {
-            this.handleSend();
-          }
-        })
+  @Builder
+  accessory(icon: Resource, label: string, action: () => void): void {
+    Button({ type: ButtonType.Circle }) {
+      SymbolGlyph(icon).fontSize(21).fontColor([this.theme.controlColor])
+    }
+    .width(38).height(38)
+    .backgroundColor(Color.Transparent)
+    .accessibilityText(label)
+    .onClick(action)
+  }
 
-      if (this.isGenerating) {
-        Button('停止')
-          .height(42)
-          .fontSize(14)
-          .backgroundColor(this.theme.errorColor)
-          .onClick(() => {
-            this.onStop();
+  build() {
+    Row() {
+      Row({ space: 4 }) {
+        if (this.enableVoice) {
+          this.accessory($r('sys.symbol.mic'), '语音', () => this.onVoice())
+        }
+        if (this.enableAttachment) {
+          this.accessory($r('sys.symbol.paperclip'), '添加附件', () => this.onAttachment())
+        }
+        TextArea({ text: $$this.inputText, placeholder: this.placeholder })
+          .layoutWeight(1)
+          .constraintSize({ minHeight: 40, maxHeight: 120 })
+          .fontSize(this.theme.fontSize)
+          .fontColor(this.theme.assistantTextColor)
+          .placeholderColor(this.theme.hintTextColor)
+          .backgroundColor(Color.Transparent)
+          .padding({ left: this.enableVoice || this.enableAttachment ? 2 : 10, right: 6, top: 9, bottom: 9 })
+          .maxLength(20000)
+          .enterKeyType(this.submitOnEnter ? EnterKeyType.Send : EnterKeyType.NEW_LINE)
+          .onSubmit(() => {
+            if (this.submitOnEnter) {
+              this.handleSend();
+            }
           })
-      } else {
-        Button('发送')
-          .height(42)
-          .fontSize(14)
-          .backgroundColor(this.inputText.trim().length > 0 ? this.theme.userBubbleColor : '#C0C4CC')
+
+        if (this.isGenerating) {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.square_fill')).fontSize(15).fontColor([this.theme.userTextColor])
+          }
+          .width(38).height(38)
+          .backgroundColor(this.theme.userBubbleColor)
+          .accessibilityText('停止生成')
+          .onClick(() => { this.onStop(); })
+        } else {
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.arrow_up')).fontSize(21).fontWeight(FontWeight.Bold)
+              .fontColor([this.inputText.trim().length > 0 ? this.theme.userTextColor : this.theme.hintTextColor])
+          }
+          .width(38).height(38)
+          .backgroundColor(this.inputText.trim().length > 0 ? this.theme.userBubbleColor : this.theme.codeBlockBackground)
           .enabled(this.inputText.trim().length > 0)
+          .accessibilityText('发送')
           .onClick(() => {
             this.handleSend();
           })
+        }
       }
+      .width('100%')
+      .alignItems(VerticalAlign.Bottom)
+      .padding({ left: 7, right: 7, top: 6, bottom: 6 })
+      .borderRadius(26)
+      .backgroundColor(this.theme.assistantBubbleColor)
     }
     .width('100%')
-    .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+    .padding({ left: 16, right: 16, top: 8, bottom: 10 })
     .backgroundColor(this.theme.composerBackground)
   }
 

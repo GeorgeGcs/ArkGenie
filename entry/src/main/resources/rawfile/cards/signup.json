@@ -4,10 +4,10 @@
     "updateComponents": {
       "surfaceId": "signup",
       "components": [
-        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"28px","border-radius":"28px"}},
-        {"id":"body","component":"Column","children":["title","meeting","nickname","time","agreed","submit","status"],"styles":{"gap":"18px"}},
-        {"id":"title","component":"Text","text":"东湖徒步报名","variant":"h4"},
-        {"id":"meeting","component":"Text","text":"周六在东湖绿道入口集合，提前 10 分钟签到。"},
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"32px","border-radius":"36px"}},
+        {"id":"body","component":"Column","children":["title","meeting","nickname","time","agreed","submit","status"],"styles":{"gap":"26px"}},
+        {"id":"title","component":"Text","text":"东湖徒步报名","variant":"h3"},
+        {"id":"meeting","component":"Text","text":"周六在东湖绿道入口集合，提前 10 分钟签到。","styles":{"color":"#5C6572","font-size":"28px"}},
         {
           "id":"nickname","component":"TextField","label":"昵称","placeholder":"请输入 2 至 12 个字符","value":{"path":"/name"},
           "checks":[
@@ -18,7 +18,7 @@
         {"id":"time","component":"ChoicePicker","label":"选择场次","variant":"singleSelection","options":[{"label":"上午 08:00","value":"morning"},{"label":"下午 14:00","value":"afternoon"}],"value":{"path":"/slot"}},
         {"id":"agreed","component":"CheckBox","label":"我已阅读集合说明","value":{"path":"/agreed"}},
         {
-          "id":"submit","component":"Button","child":"label","styles":{"background-color":"#225ABE"},
+          "id":"submit","component":"Button","child":"label","styles":{"background-color":"#1765E9"},
           "checks":[
             {"condition":{"call":"length","args":{"value":{"path":"/name"},"min":2,"max":12}},"message":"请填写 2 至 12 个字符的昵称"},
             {"condition":{"path":"/agreed"},"message":"请先勾选已阅读集合说明"}
@@ -26,7 +26,7 @@
           "action":{"event":{"name":"hike.signup","context":{"name":{"path":"/name"},"slot":{"path":"/slot"},"agreed":{"path":"/agreed"}}}}
         },
         {"id":"label","component":"Text","text":"确认报名"},
-        {"id":"status","component":"Text","text":{"path":"/status"},"styles":{"color":"#087660"}}
+        {"id":"status","component":"Text","text":{"path":"/status"},"styles":{"color":"#087660","font-size":"26px"}}
       ]
     }
   },

@@ -42,22 +42,25 @@ export struct MarkdownRenderer {
                   (table.align[column] === 'center' ? TextAlign.Center : TextAlign.Start),
                 onLink: (url: string) => this.onLink(url)
               })
-                .width(table.align.length === 3 ? 88 : 128)
-                .padding(8)
+                .layoutWeight(1)
+                .padding({ left: 12, right: 12, top: 10, bottom: 10 })
             }, (_cell: string, column: number) => String(column))
           }
-          .backgroundColor(index === 0 ? this.theme.codeBlockBackground : Color.Transparent)
-          .border({ width: { bottom: 0.5 }, color: this.theme.hintTextColor })
+          .width('100%')
+          .backgroundColor(index === 0 ? this.theme.codeBlockBackground :
+            (index % 2 === 0 ? this.theme.quoteBackground : Color.Transparent))
         }, (_row: string[], index: number) => String(index))
-      }
+      }.width(table.align.length <= 3 ? '100%' : 128 * table.align.length)
     }
     .scrollable(ScrollDirection.Horizontal)
     .align(Alignment.Start)
     .width('100%')
+    .borderRadius(12)
+    .clip(true)
   }
 
   build() {
-    Column({ space: 5 }) {
+    Column({ space: 10 }) {
       if (this.renderMarkdown) {
         ForEach(this.parser.update(this.content), (block: MarkdownBlock) => {
           if (block.kind === 'table' && block.table) {
@@ -77,10 +80,15 @@ export struct MarkdownRenderer {
               .width('100%')
           } else if (block.kind === 'list') {
             Row({ space: 6 }) {
-              Text(block.checked !== undefined ? (block.checked ? '☑' : '☐') :
-                (block.level > 0 ? `${block.level}.` : '•'))
-                .fontSize(this.theme.fontSize)
-                .fontColor(this.theme.hintTextColor)
+              if (block.checked !== undefined) {
+                SymbolGlyph(block.checked ? $r('sys.symbol.checkmark_square_fill') : $r('sys.symbol.square'))
+                  .fontSize(18).fontColor([block.checked ? this.theme.quoteBorderColor : this.theme.hintTextColor])
+                  .accessibilityText(block.checked ? '已完成' : '未完成')
+              } else {
+                Text(block.level > 0 ? `${block.level}.` : '•')
+                  .fontSize(this.theme.fontSize)
+                  .fontColor(this.theme.hintTextColor)
+              }
               MarkdownInlineView({
                 content: block.text, theme: this.theme,
                 textSize: this.theme.fontSize,

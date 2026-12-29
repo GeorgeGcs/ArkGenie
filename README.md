@@ -4,10 +4,19 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 **[下载 1.1.0](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例) · [构建发行包](#构建发行包)
 
-| 原生排版 | 增强排版 | 动态双卡 |
+| 示例首页 | Markdown | 生成式 UI |
 | :---: | :---: | :---: |
-| [![原生 Markdown 显示表格、任务项、算式和可复制的代码块](docs/images/markdown-native.jpeg)](docs/images/markdown-native.jpeg) | [![增强模式显示行内公式和 TypeScript 语法高亮](docs/images/markdown-rich.jpeg)](docs/images/markdown-rich.jpeg) | [![一条回复中同时勾选徒步装备和切换车次](docs/images/chat-cards.jpeg)](docs/images/chat-cards.jpeg) |
-| 表格与任务 | 公式与高亮 | 清单与车次 |
+| [![首页按 Markdown 和生成式 UI 展示八个示例](docs/images/gallery.jpeg)](docs/images/gallery.jpeg) | [![表格、任务项、数学公式和 TypeScript 语法高亮](docs/images/markdown-rich.jpeg)](docs/images/markdown-rich.jpeg) | [![在一条回复中勾选徒步装备和切换车次](docs/images/chat-cards.jpeg)](docs/images/chat-cards.jpeg) |
+
+截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。[下载示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-Demo-unsigned.hap)即可离线体验全部 8 个示例，也可以[从源码运行](#运行示例)。
+
+## Markdown
+
+打开「混合排版」，点标题栏的「原生」或「增强」即可对比同一条消息。原生模式支持表格对齐、只读任务和代码复制。增强模式用 [lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in) 渲染公式和语法高亮。
+
+| 原生排版 | 长代码折叠 | 语法高亮 |
+| :---: | :---: | :---: |
+| [![原生 Markdown 的表格、任务和代码块](docs/images/markdown-native.jpeg)](docs/images/markdown-native.jpeg) | [![原生代码块提供复制与展开按钮](docs/images/code-block.jpeg)](docs/images/code-block.jpeg) | [![增强模式高亮 TypeScript 示例](docs/images/code-rich.jpeg)](docs/images/code-rich.jpeg) |
 
 ## 动态生成 UI
 
@@ -23,11 +32,13 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 | :---: | :---: | :---: |
 | [![路线对比页签，表格展示两条路线的里程](docs/images/route-compare.jpeg)](docs/images/route-compare.jpeg) | [![切换到出发提醒，勾选看湖、登高、拍照并获得推荐](docs/images/route-result.jpeg)](docs/images/route-result.jpeg) | [![徒步清单的三项装备全部勾选，检查结果已更新](docs/images/packing.jpeg)](docs/images/packing.jpeg) |
 
-以上均为 HarmonyOS 6.0.2（API 22）手机模拟器截图，点击可看原图。示例应用可离线运行。另见[本地 SSE 双卡片](docs/images/sse-cards.jpeg)和[原生长代码折叠](docs/images/code-block.jpeg)。
+同一条回复可以有多张独立的卡片。查看[本地 SSE 双卡片](docs/images/sse-cards.jpeg)或[车次选择结果](docs/images/train.jpeg)。
 
 ## 下载发行包
 
 **ArkGenie 1.1.0** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.0)
+
+2026 年 12 月 29 日更新了同版本的示例应用和 HAR。此前下载过 1.1.0 的用户，请重新下载所需文件，并用本次发布的 `SHA256SUMS` 校验。
 
 | 文件 | 用途 | 下载 |
 | --- | --- | --- |
@@ -57,13 +68,11 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 在 DevEco Studio 中打开仓库根目录，同步依赖后运行 `entry` 模块。默认使用本地回复，无需网络或 API Key。
 
-- 点「活动报名」可试填昵称、切换场次和提交。直接提交可看到校验提示。
-- 新对话底部有「双卡片」「长代码」和「集合时间」三个示例。试着更改集合日期或返程时间，观察摘要变化。
-- 点「徒步清单」勾选装备，或点「查车次」切换班次并选择出发时间。
-- 点「比路线」切换页签、组合偏好，查看卡片内更新的推荐。
-- 点「徒步安排」查看表格、任务项和公式。点标题栏的 Markdown 开关可对比两种渲染器。
+首页上方是「混合排版」和「代码块」，下方有 6 个生成式 UI 示例。可以直接点选，也可以在输入框提问。试试「活动报名」的校验、「路线对比」的多选推荐，或在「双卡片」中先勾选装备，再选择高铁车次。
 
-还可以查看[车次选择](docs/images/train.jpeg)和 [AGenUI 航班样例](docs/images/flight.jpeg)的渲染效果。航班样例来自 [AGenUI](https://github.com/AGenUI/AGenUI/tree/66333730bdd934694caa99bc3c42fa0796438bf7/samples/protocols/flight-schedule)，通过本地 SSE 接口送入，页面数据仅供演示。
+点返回箭头可回到首页，从右上角的历史记录继续对话。当前页面内切换会话会保留卡片操作。重启应用后，历史消息仍可见，卡片从消息原文重新加载。详见[快速开始](docs/guide/quick-start.md)。
+
+另见 [AGenUI 航班样例实拍](docs/images/flight.jpeg)。[原始数据](https://github.com/AGenUI/AGenUI/tree/66333730bdd934694caa99bc3c42fa0796438bf7/samples/protocols/flight-schedule)通过本地 SSE 接口送入，仅供演示。
 
 真机安装前，需在 DevEco Studio 中配置本机签名。仓库的 `build-profile.json5` 不含签名材料，`build-profile.local.json5` 已被 Git 忽略。本地文件不会自动合并到构建配置中。
 
@@ -125,6 +134,8 @@ struct Index {
 ```
 
 默认使用原生 Markdown。选择增强配置后，按[增强 Markdown 示例](docs/guide/api.md#增强-markdown)定义 `rich`，在 `ChatView` 中设置 `markdownBuilder: rich`。`enableCards: true` 允许在回复中渲染 [`a2ui` 卡片](docs/guide/a2ui.md#在对话中显示卡片)。
+
+要使用示例应用的宽版排版，从 `@arkgenie/chat-ui` 导入 `ChatTheme`，在 `ChatView` 中设置 `theme: ChatTheme.reading()`。可通过 `emptyBuilder` 自定义没有消息时的首页。
 
 ### 连接模型服务
 

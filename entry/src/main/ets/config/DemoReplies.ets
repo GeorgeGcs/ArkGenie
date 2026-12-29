@@ -55,8 +55,8 @@ export class DemoReplies {
     const prompt = request.messages[request.messages.length - 1]?.content ?? '';
     if (/报名|参加/.test(prompt) && this.signup) { return this.signup; }
     if (/集合时间|选择日期/.test(prompt) && this.schedule) { return this.schedule; }
-    if (/双卡片/.test(prompt)) { return this.packing + '\n\n' + this.train; }
-    if (/长代码/.test(prompt)) { return CODE_SAMPLE; }
+    if (/双卡片|装备和车次/.test(prompt)) { return this.packing + '\n\n' + this.train; }
+    if (/长代码|typescript/i.test(prompt)) { return CODE_SAMPLE; }
     if (/路线|对比/.test(prompt)) { return this.route; }
     if (/车次|车票|高铁|长沙/.test(prompt)) {
       return '这里有两班武汉到长沙的高铁可选。\n\n' + this.train + '\n\n以上为本地示例，不会订票。';
@@ -98,7 +98,7 @@ export class DemoReplies {
       const hill = (prefs as string[]).includes('hill');
       const lake = (prefs as string[]).includes('lake');
       let plan = hill && lake ? '沿湖骑行，再上磨山' : (hill ? '磨山步道' : '湖边绿道');
-      if ((prefs as string[]).includes('photo')) { plan += '，傍晚去湖边拍照'; }
+      if ((prefs as string[]).includes('photo')) { plan += '，傍晚拍照'; }
       controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, path: '/status', value: '**推荐** ' + plan });
     }
     if (id === 'packing') {

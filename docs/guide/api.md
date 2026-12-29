@@ -46,10 +46,12 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 
 ## Chat UI
 
-- `ChatView`：整页对话组件。
+- `ChatView` 展示消息列表和输入框。没有消息时可以传 `emptyBuilder` 自定义首页。未传时仍使用 `suggestedPrompts` 或空列表。
 - `MarkdownRenderer`：支持块级排版和基础行内样式。代码围栏支持反引号和波浪线，关闭符必须同类且不短于开启符。行内代码匹配相同长度的反引号，内部保留 Markdown 标记。
 - `MarkdownInlineParser`：输出 `{ text, bold, italic, code, href }` 原生文本片段，供自定义渲染使用。
-- `Composer`：多行输入，支持语音和附件事件扩展。
+- `Composer` 随输入内容增高，达到上限后可在输入框内滚动。语音和附件由宿主提供事件处理。
+
+`ChatTheme.reading()` 让助手回复占满可用宽度，Markdown 正文与交互卡片分开展示。`ChatTheme.default()` 和 `ChatTheme.dark()` 继续使用气泡布局。`emptyBuilder` 和阅读主题可分别接入，示例见源码 `entry/src/main/ets/pages/Index.ets`。
 
 `Composer` 的键盘与按钮提交共用生成中保护，忙碌时保留草稿。`ChatView` 使用 Controller 的接收结果，只在消息被接收后清空输入，即使界面的忙碌状态更新尚未生效也不会丢稿。直接使用 `Composer` 的宿主可提供 `trySend: (text: string) => boolean`；该接口替代 `onSend`，返回 `false` 保留草稿。未提供 `trySend` 时继续使用旧 `onSend`，其正常返回视为接收成功，同步抛错不会清空输入。
 

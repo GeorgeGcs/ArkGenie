@@ -4,15 +4,15 @@
     "updateComponents": {
       "surfaceId": "route",
       "components": [
-        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"28px","border-radius":"28px"}},
-        {"id":"body","component":"Column","children":["title","details","divider","preference","submit","status"],"styles":{"gap":"18px"}},
-        {"id":"title","component":"Text","text":"东湖半日游","variant":"h4"},
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"32px","border-radius":"36px"}},
+        {"id":"body","component":"Column","children":["title","details","divider","preference","submit","status"],"styles":{"gap":"26px"}},
+        {"id":"title","component":"Text","text":"东湖半日游","variant":"h3"},
         {"id":"details","component":"Tabs","tabs":[{"title":"路线对比","child":"compare"},{"title":"出发提醒","child":"note"}],"selectedIndex":{"path":"/tab"}},
         {"id":"compare","component":"Table","columns":["游览路线","步行里程"],"rows":[["湖边绿道","6 公里"],["磨山步道","4 公里"]]},
         {"id":"note","component":"Markdown","content":"**建议早上 8 点集合**\n\n湖边适合骑行，山路有台阶。"},
         {"id":"divider","component":"Divider"},
         {"id":"preference","component":"ChoicePicker","label":"选择偏好，可多选","variant":"multipleSelection","options":[{"label":"看湖","value":"lake"},{"label":"登高","value":"hill"},{"label":"拍照","value":"photo"}],"value":{"path":"/prefs"}},
-        {"id":"submit","component":"Button","child":"label","action":{"event":{"name":"route.plan","context":{"prefs":{"path":"/prefs"}}}},"styles":{"background-color":"#225ABE"}},
+        {"id":"submit","component":"Button","child":"label","action":{"event":{"name":"route.plan","context":{"prefs":{"path":"/prefs"}}}},"styles":{"background-color":"#1765E9"}},
         {"id":"label","component":"Text","text":"按偏好推荐"},
         {"id":"status","component":"Markdown","content":{"path":"/status"}}
       ]

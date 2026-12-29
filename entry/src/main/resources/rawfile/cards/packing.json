@@ -4,14 +4,14 @@
     "updateComponents": {
       "surfaceId": "packing",
       "components": [
-        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"28px","border-radius":"28px"}},
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"32px","border-radius":"36px"}},
         {"id":"body","component":"Column","children":["title","summary","line","items","confirm"],"styles":{"gap":"16px"}},
-        {"id":"title","component":"Text","text":"周末徒步清单","variant":"h4"},
+        {"id":"title","component":"Text","text":"周末徒步清单","variant":"h3"},
         {"id":"summary","component":"Text","text":{"path":"/summary"},"styles":{"font-size":"26px","color":"#0B735A"}},
         {"id":"line","component":"Divider"},
         {"id":"items","component":"List","children":{"componentId":"item","path":"/items"},"styles":{"gap":"4px"}},
         {"id":"item","component":"CheckBox","label":{"path":"name"},"value":{"path":"packed"}},
-        {"id":"confirm","component":"Button","child":"submit","action":{"event":{"name":"packing.check","context":{"items":{"path":"/items"}}}},"styles":{"background-color":"#0B735A","border-radius":"20px"}},
+        {"id":"confirm","component":"Button","child":"submit","action":{"event":{"name":"packing.check","context":{"items":{"path":"/items"}}}},"styles":{"background-color":"#0B735A","border-radius":"28px"}},
         {"id":"submit","component":"Text","text":"检查行囊"}
       ]
     }

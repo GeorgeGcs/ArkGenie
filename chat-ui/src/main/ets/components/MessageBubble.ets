@@ -1,6 +1,7 @@
 /** 引用和工具调用数据由宿主按消息 ID 提供。 */
 
-import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, ChatCardCache, AssistantContent } from './AssistantContent';
+import { ChatCardCache } from './ChatCardCache';
+import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, AssistantContent } from './AssistantContent';
 import { Attachment, ChatMessage, MessageStatus } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
 
@@ -47,6 +48,11 @@ export struct MessageBubble {
   @Event onDelete: (messageId: string) => void = () => {
   };
   @Local private showThinking: boolean = false;
+
+  @Computed
+  get wideReply(): boolean {
+    return !this.message.isUser && this.theme.fullWidthReplies;
+  }
 
   build() {
     Row() {
@@ -229,18 +235,22 @@ export struct MessageBubble {
         }
       }
       .alignItems(HorizontalAlign.Start)
-      .padding({ left: 12, right: 12, top: 10, bottom: 10 })
-      .backgroundColor(this.message.isUser ? this.theme.userBubbleColor : this.theme.assistantBubbleColor)
+      .padding(this.wideReply ? 0 : {
+        left: this.theme.fullWidthReplies ? 14 : 12, right: this.theme.fullWidthReplies ? 14 : 12, top: 10, bottom: 10
+      })
+      .backgroundColor(this.wideReply ? Color.Transparent :
+        (this.message.isUser ? this.theme.userBubbleColor : this.theme.assistantBubbleColor))
       .borderRadius(this.theme.bubbleRadius)
-      .width(this.message.isUser ? 'auto' : this.theme.bubbleMaxWidthPercent)
-      .constraintSize({ maxWidth: this.theme.bubbleMaxWidthPercent })
+      .width(this.wideReply ? '100%' : (this.message.isUser ? 'auto' : this.theme.bubbleMaxWidthPercent))
+      .constraintSize({ maxWidth: this.wideReply ? '100%' : this.theme.bubbleMaxWidthPercent })
 
-      if (!this.message.isUser) {
+      if (!this.message.isUser && !this.wideReply) {
         Blank()
       }
     }
     .width('100%')
-    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+    .padding(this.theme.fullWidthReplies ? { left: 16, right: 16, top: 8, bottom: 8 } :
+      { left: 12, right: 12, top: 6, bottom: 6 })
   }
 
   private displayText(): string {

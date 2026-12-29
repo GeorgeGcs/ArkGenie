@@ -131,7 +131,8 @@ function signupEvent(action: A2uiAction): string | undefined {
 - `ChatContentParser.update(content, streaming, cardOnly)` 接收累计正文。`cardOnly` 默认为 `false`。已有结构化消息可用 `MessageContentType.CARD`，此时无需代码围栏。普通 JSON 代码块和用户输入不会变成可交互卡片。
 - `A2uiStream.feed(chunk)` 接收增量文本，支持 JSON 对象、数组、相邻对象和换行分隔的消息。`end()` 检查是否完整。每次回调交付一个完整 JSON 对象或数组，可交给 `controller.applyJson()`。
 - 一条回复最多处理 8 个卡片围栏。每个围栏只接受一个 `surfaceId`，上限为 262144 个 UTF-16 单元和 256 条操作。生成中可以预览，围栏完整后才接受操作。格式错误、超限或中途停止的未完成卡片显示为代码。
-- 同一消息滚出视口再返回时保留卡片操作。会话快照保存消息正文，应用重启后从原始消息恢复卡片。需要长期保存的选择由宿主另行记录。
+- 同一个 `ChatView` 中，消息滚出视口或切换会话后再返回，卡片保留输入和选择。重新生成回复时会重建该条消息的卡片。会话快照保存消息正文，应用重启后从原始消息恢复卡片。需要长期保存的选择由宿主另行记录。
+- 使用 `ChatTheme.reading()` 时，未能解析的卡片会显示「查看原文」。点开可查看已接收的内容。未完成的卡片不会触发交互。
 
 ## 独立使用控制器
 

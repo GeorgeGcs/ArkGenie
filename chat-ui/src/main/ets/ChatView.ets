@@ -1,3 +1,4 @@
+import { ChatCardCache } from './components/ChatCardCache';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './components/AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from './theme/ChatTheme';
@@ -15,6 +16,8 @@ export struct ChatView {
   @Event onCardAction: CardActionHandler = () => {};
   @Param theme: ChatTheme = ChatTheme.default();
   @Param suggestedPrompts: string[] = [];
+  @BuilderParam emptyBuilder?: () => void;
+  private cardCache: ChatCardCache = new ChatCardCache();
   @Param enableVoice: boolean = false;
   @Param enableAttachment: boolean = false;
   @Param autoFollow: boolean = true;
@@ -46,7 +49,13 @@ export struct ChatView {
 
   build() {
     Column() {
-      if (this.controller.messages.length === 0 && this.suggestedPrompts.length > 0) {
+      if (this.controller.messages.length === 0 && this.emptyBuilder) {
+        Column() {
+          this.emptyBuilder()
+        }
+        .width('100%')
+        .layoutWeight(1)
+      } else if (this.controller.messages.length === 0 && this.suggestedPrompts.length > 0) {
         Blank()
         SuggestedPrompts({
           prompts: this.suggestedPrompts,
@@ -58,6 +67,7 @@ export struct ChatView {
       } else {
         MessageList({
           controller: this.controller,
+          cardCache: this.cardCache,
           enableCards: this.enableCards,
           allowCardImage: this.allowCardImage,
           markdownBuilder: this.markdownBuilder,

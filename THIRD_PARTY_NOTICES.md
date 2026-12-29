@@ -44,6 +44,8 @@
 
 ## lv-markdown-in
 
+The [lv-markdown-in demo](https://gitcode.com/weixin_44640245/lv-markdown-in/tree/984dc3f55c749a5677d79f45ef0a04ae9b89a3fc/entry/src/main/ets) inspired the grouped examples and segmented controls in ArkGenie. The gallery uses HarmonyOS system symbols.
+
 The optional `rich-markdown` module uses the published [@luvi/lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in) package, version `3.4.7`. The renderer and its dependencies are installed by OHPM. The following license files are included in the module.
 
 | Package | License |

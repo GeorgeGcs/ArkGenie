@@ -40,6 +40,8 @@ node tests/verify-agenui.cjs ../AGenUI
 
 `markdown-preview.test.cjs` 覆盖临时补齐、取消后恢复、链接边界、标题、分隔线、算式和删除线。`form.test.cjs` 验证表单提示、嵌套列表、事件和模型指令。`card-time.test.cjs` 验证日期范围、分钟精度、时区、模板与格式化。
 
+`demo-gallery.test.cjs` 从首页配置逐项检查示例回复，覆盖空会话复用、阅读主题独立性和卡片输入的生命周期。切换渲染器、键盘输入、原生日期弹窗和卡片排版需要在设备或模拟器上验证。
+
 ## A2UI 官方样例
 
 在仓库外检出 [A2UI 参考版本](https://github.com/a2ui-project/a2ui/tree/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/examples)，在 ArkGenie 根目录执行下列命令。脚本只触发本地动作，标准输出是可独立校验的事件 JSON。

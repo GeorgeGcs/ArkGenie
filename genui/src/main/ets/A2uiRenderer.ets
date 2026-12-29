@@ -1,13 +1,37 @@
+import { LengthMetrics } from '@kit.ArkUI';
 import { A2uiDateTime } from './model/A2uiDateTime';
 import { A2uiActionType } from './model/A2uiMessage';
 import { A2uiChoices, A2uiOption } from './model/A2uiChoices';
 import { A2uiInstance } from './model/A2uiLayout';
 import { A2uiRendererController } from './A2uiRendererController';
 
-const ICONS: Map<string, string> = new Map<string, string>([
-  ['check', '✓'], ['info', 'ⓘ'], ['send', '➤'], ['map-pin', '⌖'], ['user', '♙'],
-  ['star', '★'], ['heart', '♥'], ['favorite', '♥'], ['clock', '◷'], ['arrow-right', '→'], ['chevron-right', '›']
+const ICONS: Map<string, Resource> = new Map<string, Resource>([
+  ['check', $r('sys.symbol.checkmark')], ['info', $r('sys.symbol.info_circle')],
+  ['send', $r('sys.symbol.paperplane')], ['map-pin', $r('sys.symbol.map_badge_local')],
+  ['user', $r('sys.symbol.person')], ['star', $r('sys.symbol.star')], ['heart', $r('sys.symbol.heart')],
+  ['favorite', $r('sys.symbol.heart')], ['clock', $r('sys.symbol.clock')],
+  ['arrow-right', $r('sys.symbol.arrow_right')], ['chevron-right', $r('sys.symbol.chevron_right')]
 ]);
+
+@ComponentV2
+struct DateTimeButton {
+  @Require @Param icon: Resource;
+  @Require @Param label: string;
+  @Event onPick: () => void = () => {};
+
+  build() {
+    Button({ type: ButtonType.Normal }) {
+      Row({ space: 10 }) {
+        SymbolGlyph(this.icon).fontSize(18).fontColor(['#1765E9'])
+        Text(this.label).fontSize(15).fontColor('#181C23').layoutWeight(1)
+        SymbolGlyph($r('sys.symbol.chevron_right')).fontSize(14).fontColor(['#838B99'])
+      }.width('100%')
+    }
+    .padding(12).width('100%').backgroundColor('#F3F5F8').borderRadius(12)
+    .accessibilityText(this.label)
+    .onClick(() => this.onPick())
+  }
+}
 
 // TimePickerDialog also displays a date. Use the native inline clock when
 // the card only binds a time of day.
@@ -41,12 +65,13 @@ struct A2uiTimeField {
             })
         }.width('100%')
       } else {
-        Button(this.picker.label, { type: ButtonType.Normal })
-          .width('100%').fontColor('#225ABE').backgroundColor('#EDF4FF').borderRadius(12).fontSize(14)
-          .onClick(() => {
+        DateTimeButton({
+          icon: $r('sys.symbol.clock'), label: this.picker.label,
+          onPick: () => {
             this.draft = this.picker.encode(this.picker.selected);
             this.editing = true;
-          })
+          }
+        })
       }
     }.width('100%')
   }
@@ -112,8 +137,19 @@ export struct A2uiSurfaceView {
       ForEach([this.label(item)], (content: string) => {
         this.markdownBuilder(content)
       }, (content: string) => content)
-    } else if (item.node.type === 'text' || item.node.type === 'icon') {
-      Text(item.node.type === 'icon' ? (ICONS.get(this.text(item, 'name')) ?? '•') : this.label(item))
+    } else if (item.node.type === 'icon') {
+      Row() {
+        SymbolGlyph(ICONS.get(this.text(item, 'name')) ?? $r('sys.symbol.questionmark_circle'))
+          .fontSize(item.node.style?.fontSize ?? this.boundedValue(item, 'fontSize', 18, 40))
+          .fontColor([item.node.style?.color ?? this.text(item, 'color', '#182431')])
+      }
+      .justifyContent(FlexAlign.Center)
+      .padding(item.node.style?.padding ?? 0)
+      .backgroundColor(item.node.style?.background ?? Color.Transparent)
+      .borderRadius(item.node.style?.radius ?? 0)
+      .width('100%')
+    } else if (item.node.type === 'text') {
+      Text(this.label(item))
         .fontSize(Math.max(10, item.node.style?.fontSize ?? this.boundedValue(item, 'fontSize', 15, 40)))
         .fontColor(item.node.style?.color ?? this.text(item, 'color', '#182431'))
         .fontWeight(item.node.style?.bold || this.prop(item, 'bold') === true ? FontWeight.Bold : FontWeight.Normal)
@@ -136,9 +172,9 @@ export struct A2uiSurfaceView {
             .maxLines(2)
         }
       }
-      .padding(item.node.style?.padding ?? 10)
+      .padding(item.node.style?.padding ?? 12)
       .width('100%')
-      .borderRadius(item.node.style?.radius ?? 10)
+      .borderRadius(item.node.style?.radius ?? 14)
       .backgroundColor(item.node.style?.background ?? '#0A59F7')
       .enabled(item.node.props.get('enabled') === undefined || this.prop(item, 'enabled') === true)
       .onClick(() => this.controller.press(this.surfaceId, item.node.id, item.scope))
@@ -243,14 +279,15 @@ export struct A2uiSurfaceView {
     } else if (item.node.type === 'spacer') {
       Blank().height(this.boundedValue(item, 'height', 8, 128))
     } else if (item.node.type === 'dateTime') {
-      Column({ space: 4 }) {
+      Column({ space: 8 }) {
         if (this.text(item, 'label')) {
-          Text(this.text(item, 'label')).fontSize(13).fontColor('#566679')
+          Text(this.text(item, 'label')).fontSize(14).fontColor('#555E6B')
         }
         if (item.node.props.get('enableDate') === true) {
-          Button(this.picker(item).label, { type: ButtonType.Normal })
-            .width('100%').fontColor('#225ABE').backgroundColor('#EDF4FF').borderRadius(12).fontSize(14)
-            .onClick(() => { this.openDatePicker(item); })
+          DateTimeButton({
+            icon: $r('sys.symbol.calendar'), label: this.picker(item).label,
+            onPick: () => this.openDatePicker(item)
+          })
         } else {
           A2uiTimeField({
             picker: this.picker(item),
@@ -313,31 +350,45 @@ export struct A2uiSurfaceView {
     return this.controller.validationError(this.surfaceId, item.node.id, item.scope, true);
   }
 
+  private updateInput(item: A2uiInstance, value: boolean | string | number): void {
+    // 控件重建时会回调绑定值，避免把恢复状态当作用户编辑。
+    if (this.prop(item, 'value') !== value) {
+      this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope);
+    }
+  }
+
   @Builder
   input(item: A2uiInstance): void {
     if (item.node.type === 'checkbox') {
       Row({ space: 6 }) {
         Checkbox().select(this.prop(item, 'value') === true)
-          .onChange((value: boolean) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
+          .selectedColor('#1765E9')
+          .accessibilityText(this.text(item, 'label'))
+          .onChange((value: boolean) => { this.updateInput(item, value); })
         Text(this.text(item, 'label')).fontSize(15).fontColor('#182431').layoutWeight(1)
-      }.width('100%')
+          .onClick(() => {
+            this.updateInput(item, this.prop(item, 'value') !== true);
+          })
+      }.width('100%').constraintSize({ minHeight: 36 })
     } else {
-      Column({ space: 4 }) {
+      Column({ space: 8 }) {
         if (this.text(item, 'label').length > 0) {
-          Text(this.text(item, 'label')).fontSize(13).fontColor('#69727D')
+          Text(this.text(item, 'label')).fontSize(14).fontColor('#555E6B')
         }
         if (item.node.type === 'input') {
           TextInput({ text: this.text(item, 'value'), placeholder: this.text(item, 'placeholder') })
-            .width('100%')
+            .width('100%').height(44).padding({ left: 12, right: 12 })
+            .fontSize(15).fontColor('#181C23').placeholderColor('#717A88')
+            .borderRadius(12).backgroundColor('#F3F5F8')
             .type(this.prop(item, 'obscured') === true ? InputType.Password : InputType.Normal)
-            .onChange((value: string) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
+            .onChange((value: string) => { this.updateInput(item, value); })
         } else {
           Slider({
             value: this.number(item, 'value', 0),
             min: this.number(item, 'min', 0),
             max: Math.max(this.number(item, 'min', 0) + 1, this.number(item, 'max', 100))
           }).width('100%')
-            .onChange((value: number) => { this.controller.changeValue(this.surfaceId, item.node.id, value, item.scope); })
+            .onChange((value: number) => { this.updateInput(item, value); })
         }
       }
       .width('100%')
@@ -353,17 +404,20 @@ export struct A2uiSurfaceView {
           Row() {
             ForEach(row, (cell: string) => {
               Text(cell)
-                .fontSize(14).fontColor('#182431').fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
-                .width(112).padding(8)
+                .fontSize(14).fontColor('#181C23').fontWeight(index === 0 ? FontWeight.Medium : FontWeight.Normal)
+                .layoutWeight(1).padding({ left: 12, right: 12, top: 10, bottom: 10 })
             }, (_cell: string, column: number) => String(column))
           }
-          .backgroundColor(index % 2 === 0 ? '#EDF3FA' : '#FFFFFF')
+          .width('100%')
+          .backgroundColor(index === 0 ? '#EEF1F6' : (index % 2 === 0 ? '#F7F9FC' : '#FFFFFF'))
         }, (_row: string[], index: number) => String(index))
-      }
+      }.width(rows.length === 0 || rows[0].length <= 3 ? '100%' : 112 * rows[0].length)
     }
     .width('100%')
     .align(Alignment.Start)
     .scrollable(ScrollDirection.Horizontal)
+    .borderRadius(12)
+    .clip(true)
   }
 
   @Builder
@@ -372,18 +426,32 @@ export struct A2uiSurfaceView {
       if (this.text(item, 'label')) {
         Text(this.text(item, 'label')).fontSize(14).fontColor('#526175')
       }
-      Flex({ wrap: FlexWrap.Wrap }) {
-        ForEach(item.node.options ?? [], (option: A2uiOption, index: number) => {
-          Button(this.optionLabel(item, option))
-            .fontSize(14)
-            .height(34)
-            .margin({ right: 6, bottom: 6 })
-            .fontColor(this.selected(item, option) ? '#FFFFFF' : '#225ABE')
-            .backgroundColor(this.selected(item, option) ? '#225ABE' : '#E9F1FF')
-            .onClick(() => { this.controller.selectOption(this.surfaceId, item.node.id, index, item.scope); })
-        }, (option: A2uiOption) => option.value)
+      if (item.node.type === 'tabs' && (item.node.options?.length ?? 0) <= 3) {
+        Row() {
+          ForEach(item.node.options ?? [], (option: A2uiOption, index: number) => {
+            Button(this.optionLabel(item, option), { type: ButtonType.Normal })
+              .layoutWeight(1).padding({ left: 4, right: 4 }).height(36)
+              .fontSize(14).fontWeight(this.selected(item, option) ? FontWeight.Medium : FontWeight.Normal)
+              .fontColor(this.selected(item, option) ? '#171A20' : '#606773')
+              .backgroundColor(this.selected(item, option) ? '#FFFFFF' : Color.Transparent)
+              .borderRadius(10)
+              .accessibilityText(this.optionLabel(item, option) + (this.selected(item, option) ? '，已选中' : ''))
+              .onClick(() => { this.controller.selectOption(this.surfaceId, item.node.id, index, item.scope); })
+          }, (option: A2uiOption) => option.value)
+        }.width('100%').padding(3).borderRadius(12).backgroundColor('#F0F2F5')
+      } else {
+        Flex({ wrap: FlexWrap.Wrap, space: { main: LengthMetrics.vp(8), cross: LengthMetrics.vp(8) } }) {
+          ForEach(item.node.options ?? [], (option: A2uiOption, index: number) => {
+            Button(this.optionLabel(item, option), { type: ButtonType.Normal })
+              .fontSize(14).height(38).padding({ left: 14, right: 14 })
+              .fontColor(this.selected(item, option) ? '#105ACC' : '#454D59')
+              .backgroundColor(this.selected(item, option) ? '#EAF2FF' : '#F3F5F8')
+              .border({ width: 1, color: this.selected(item, option) ? '#397BDF' : Color.Transparent, radius: 12 })
+              .accessibilityText(this.optionLabel(item, option) + (this.selected(item, option) ? '，已选中' : ''))
+              .onClick(() => { this.controller.selectOption(this.surfaceId, item.node.id, index, item.scope); })
+          }, (option: A2uiOption) => option.value)
+        }.width('100%')
       }
-      .width('100%')
       if (item.node.type === 'tabs') {
         ForEach(item.children, (child: A2uiInstance) => {
           if (this.selectedTab(item) === child.node.id) {

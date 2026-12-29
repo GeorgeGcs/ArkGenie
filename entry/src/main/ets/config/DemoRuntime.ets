@@ -23,6 +23,17 @@ export class DemoRuntime {
     return DemoRuntime.controller;
   }
 
+  static showExamples(): void {
+    const controller = DemoRuntime.getController();
+    if (controller.messages.length === 0) { return; }
+    const empty = controller.sessionManager.sessions.find(item => item.messages.length === 0);
+    if (empty) {
+      controller.switchSession(empty.id);
+    } else {
+      controller.newSession();
+    }
+  }
+
   static async flush(): Promise<void> {
     if (DemoRuntime.initialization !== null) {
       await DemoRuntime.initialization;
@@ -56,5 +67,6 @@ export class DemoRuntime {
       A2uiClient.instruction(['packing.check', 'train.pick', 'route.plan', 'hike.signup']) +
         '\n示例事件及对应 surfaceId：packing.check 用 packing，train.pick 用 train，route.plan 用 route，' +
         'hike.signup 用 signup。报名按钮 id 为 submit，context 需要 name、slot（morning 或 afternoon）、agreed。', sessions);
+    DemoRuntime.showExamples();
   }
 }
