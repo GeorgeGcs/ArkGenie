@@ -1,24 +1,43 @@
 # ArkGenie
 
-HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown、数学公式和可交互的 ArkUI 卡片。
+HarmonyOS 原生对话组件库。一条流式回复里可以读 Markdown、查来源、复制表格，也可以直接操作 ArkUI 表单、网格和播放器。
 
-**[下载 1.2.0](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [卡片调试](#卡片调试) · [运行示例](#运行示例)
+**[下载 1.3.0](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [卡片调试](#卡片调试) · [运行示例](#运行示例)
 
-| 示例首页 | Markdown | 生成式 UI |
+| 来源问答 | 宽表阅读 | 视频弹窗 |
 | :---: | :---: | :---: |
-| [![首页按 Markdown 和生成式 UI 展示八个示例](docs/images/gallery.jpeg)](docs/images/gallery.jpeg) | [![表格、任务项、数学公式和 TypeScript 语法高亮](docs/images/markdown-rich.jpeg)](docs/images/markdown-rich.jpeg) | [![在一条回复中勾选徒步装备和切换车次](docs/images/chat-cards.jpeg)](docs/images/chat-cards.jpeg) |
+| [![正文来源编号、行程表和可勾选的装备清单](docs/images/markdown-sources.jpeg)](docs/images/markdown-sources.jpeg) | [![排版调试中的宽表和复制操作](docs/images/markdown-table.jpeg)](docs/images/markdown-table.jpeg) | [![日落之前的播放画面和进度条](docs/images/movie.jpeg)](docs/images/movie.jpeg) |
 
-截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。[下载示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-Demo-unsigned.hap)即可离线体验 8 个示例和卡片调试页，也可以[从源码运行](#运行示例)。
+截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。横屏截图使用接入同一组 HAR 的示例应用。在模拟器上安装[示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.3.0/ArkGenie-1.3.0-Demo-unsigned.hap)即可离线体验，真机安装前需要签名。[浏览示例首页](docs/images/gallery.jpeg) · [从源码运行](#运行示例)
 
 ## Markdown
 
-打开「混合排版」，点标题栏的「原生」或「增强」即可对比同一条消息。原生模式支持表格对齐、只读任务和代码复制。增强模式用 [lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in) 渲染公式和语法高亮。
+在「排版调试」里编辑原文，点「流式回放」就能看到一张表格逐行生成。可以暂停、单步，或把表格复制到编辑器。点「放大查看」后可左右滑动，横屏时能[同时查看五列数据](docs/images/markdown-wide.jpeg)。试试 10、50、100 KiB 长文，切换原生、增强、深色和大字，对照同一份内容。
+
+| 宽表放大 | 引用与脚注 | 深色公式 |
+| :---: | :---: | :---: |
+| [![表格弹层保留表头、单元格和对齐方式](docs/images/markdown-expand.jpeg)](docs/images/markdown-expand.jpeg) | [![嵌套列表、引用式链接和文内注释](docs/images/markdown-notes.jpeg)](docs/images/markdown-notes.jpeg) | [![深色模式下的公式与代码高亮](docs/images/markdown-dark.jpeg)](docs/images/markdown-dark.jpeg) |
+
+- 「来源问答」中，点正文编号可查看宿主传入的路书。`[ref_1]` 对应第一条来源，脚注 `[^note]` 则指向本条消息中的注释。[来源与图片设置](docs/guide/api.md#来源脚注与图片)
+- 打开「混合排版」或「代码块」，点标题栏切换模式。原生支持段内选取和长代码折叠。增强模式使用 [lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in) 显示公式、语法高亮和[跨段选区](docs/images/markdown-selection.jpeg)。两种模式都能复制折叠前的完整代码。
+
+[查看增强排版](docs/images/markdown-rich.jpeg)
 
 | 原生排版 | 长代码折叠 | 语法高亮 |
 | :---: | :---: | :---: |
 | [![原生 Markdown 的表格、任务和代码块](docs/images/markdown-native.jpeg)](docs/images/markdown-native.jpeg) | [![原生代码块提供复制与展开按钮](docs/images/code-block.jpeg)](docs/images/code-block.jpeg) | [![增强模式高亮 TypeScript 示例](docs/images/code-rich.jpeg)](docs/images/code-rich.jpeg) |
 
 ## 动态生成 UI
+
+| 播客 | 放映设置 | 表单校验 |
+| :---: | :---: | :---: |
+| [![语音导览的播放时间和暂停按钮](docs/images/podcast.jpeg)](docs/images/podcast.jpeg) | [![网格内的滑块控制音量、亮度和对比度](docs/images/native-grid.jpeg)](docs/images/native-grid.jpeg) | [![手机号和邮政编码格式校验](docs/images/advanced-form.jpeg)](docs/images/advanced-form.jpeg) |
+
+- 「短片和播客」展示两张媒体卡片。点开[短片](entry/src/main/resources/rawfile/cards/movie.json)播放 16 秒静音视频，关闭后可以收听[语音导览](entry/src/main/resources/rawfile/cards/podcast.json)。示例把指定地址映射到包内素材，在线播放需由[宿主授权](docs/guide/a2ui.md#音视频播放)。
+- 「放映设置」展示[自定义网格](entry/src/main/resources/rawfile/cards/native-grid.json)。滑块和底部数值双向联动，点「应用设置」只回传音量和亮度。卡片可用宽度足够时会显示[两列布局](docs/images/grid-wide.jpeg)。
+- 「表单校验」用[手机号和邮编](entry/src/main/resources/rawfile/cards/advanced-form.json)演示 `regex`。修改错误后再勾选确认，按钮会重新检查提交条件。
+
+### 行程确认
 
 在「高铁车次」中点「换一班」，从 08:10 换到 10:05。打开「核对行程」，勾选「模拟首次提交失败」再确认。重新提交成功后，弹窗关闭，出发时间写回原卡片。示例使用本地数据，不会订票。
 
@@ -40,11 +59,11 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 | :---: | :---: | :---: |
 | [![路线对比页签，表格展示两条路线的里程](docs/images/route-compare.jpeg)](docs/images/route-compare.jpeg) | [![切换到出发提醒，勾选看湖、登高、拍照并获得推荐](docs/images/route-result.jpeg)](docs/images/route-result.jpeg) | [![徒步清单的三项装备全部勾选，检查结果已更新](docs/images/packing.jpeg)](docs/images/packing.jpeg) |
 
-同一条回复可以有多张独立的卡片。查看[本地 SSE 双卡片](docs/images/sse-cards.jpeg)或[车次选择结果](docs/images/train.jpeg)。
+同一条回复可以有[多张独立的卡片](docs/images/chat-cards.jpeg)。查看[本地 SSE 双卡片](docs/images/sse-cards.jpeg)或[车次选择结果](docs/images/train.jpeg)。
 
 ## 卡片调试
 
-点首页「生成式 UI」右侧的「卡片调试」。选择模板，点「编辑源码」修改 JSON 或 JSONL，再点「应用并预览」。可以直接操作卡片，查看最近 20 条事件的名称和组件 ID。源码有误时可回到上次有效预览。
+点首页「生成式 UI」右侧的「卡片调试」。横滑选择七个模板中的一个，点「编辑源码」修改 JSON 或 JSONL，再点「应用并预览」。可以直接操作卡片，查看最近 20 条事件的名称和组件 ID。源码有误时可回到上次有效预览。
 
 | 编辑源码 | 操作卡片 | 查看提交事件 |
 | :---: | :---: | :---: |
@@ -52,17 +71,17 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 ## 下载发行包
 
-**ArkGenie 1.2.0** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.2.0)
+**ArkGenie 1.3.0** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.3.0) · [GitCode 发行版列表](https://gitcode.com/GeorgeGcs/ArkGenie/releases)
 
-1.2.0 新增弹窗、异步提交、自定义叶组件和卡片调试页。继续使用 1.1 系列时，可下载 [1.1.1 修复版](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.1)，包含会话、表单和流式代码块修复。详见[更新记录](CHANGELOG.md)。
+1.3.0 增加排版调试、来源和脚注、表格复制与放大，补齐 A2UI 表单校验、视频、音频和自定义网格示例。[更新记录](CHANGELOG.md) · [1.2.0](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.2.0) · [1.1.1](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.1)
 
 | 文件 | 用途 | 下载 |
 | --- | --- | --- |
-| `ArkGenie-1.2.0-HAR.zip` | 四个编译好的 HAR、两套接入配置和示例数据 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-HAR.zip) |
-| `ArkGenie-1.2.0-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-Demo-unsigned.hap) |
-| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/SHA256SUMS) |
+| `ArkGenie-1.3.0-HAR.zip` | 四个 HAR、两套接入配置、示例数据和离线媒体 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.3.0/ArkGenie-1.3.0-HAR.zip) |
+| `ArkGenie-1.3.0-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.3.0/ArkGenie-1.3.0-Demo-unsigned.hap) |
+| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.3.0/SHA256SUMS) |
 
-接入已有工程请下载 `ArkGenie-1.2.0-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
+接入已有工程请下载 `ArkGenie-1.3.0-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
 
 ## 组件模块
 
@@ -84,7 +103,7 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 在 DevEco Studio 中打开仓库根目录，同步依赖后运行 `entry` 模块。默认使用本地回复，无需网络或 API Key。
 
-首页上方是「混合排版」和「代码块」，下方有 6 个生成式 UI 示例。可以直接点选，也可以在输入框提问。试试「活动报名」的校验、「路线对比」的多选推荐，或在「双卡片」中先勾选装备，再选择高铁车次。
+首页提供「混合排版」「代码块」「来源问答」和 9 个生成式 UI 示例。可以直接点选，也可以在输入框提问。试试「活动报名」的校验、「路线对比」的多选推荐，或在「双卡片」中先勾选装备，再选择高铁车次。
 
 点返回箭头可回到首页，从右上角的历史记录继续对话。当前页面内切换会话会保留卡片操作。重启应用后，历史消息仍可见，卡片从消息原文重新加载。详见[快速开始](docs/guide/quick-start.md)。
 
@@ -181,11 +200,12 @@ const controller = new ChatController(provider, '请用中文回答。');
 - SSE 已收到正文或工具调用后不再自动重连，避免重复生成。工具参数分片聚合后以 `done` 事件通知宿主，工具执行由宿主处理。
 - SSE 解析器移植自 `eventsource-parser`，支持多行事件、CR/LF/CRLF 分片和事件元数据。默认按空行结束事件，旧网关可配置 `eventMode: 'line'`。
 - 消息列表使用 `Repeat.virtualScroll()`。用户向上滚动时暂停跟随，到达底部后恢复。
-- 原生 Markdown 支持标题、引用、列表、只读任务项、表格、删除线和链接。流式预览会临时补齐行内样式。长代码可折叠、横向滚动和一键复制。`onLink` 将网址交给宿主。公式和代码高亮可通过 [增强渲染器](docs/guide/api.md#增强-markdown) 接入。
+- 原生 Markdown 支持标题、嵌套引用与列表、任务项、表格、组合强调、删除线、链接和脚注。`onLink` 将链接交给宿主。`allowMarkdownImage`、`allowCardImage` 和 `allowMedia` 分别控制正文图片、卡片图片和媒体，默认拒绝。局部复制成功后通过 `onMarkdownCopy` 通知宿主。
 - 默认会话存储为内存。`PreferencesSessionStore` 提供本地持久化，宿主也可实现 `SessionStore`。
 - 语音、附件、引用和反馈提供 UI 事件接口。录音、文件选择、上传及业务处理由宿主接入。
 - `enableCards` 默认关闭。打开后，助手回复可以混排 Markdown 和多个 `a2ui` 代码块。每个代码块独立维护组件和数据，解析失败时显示原文。参见 [生成式 UI](docs/guide/a2ui.md)。
-- 卡片内置 18 种组件，包含 v0.9 Basic 子集和扩展。应用可[注册自定义叶组件](docs/guide/a2ui.md#自定义叶组件)。`A2uiClient` 可以生成模型指令并编码按钮事件。`onCardAction` 将动作交给宿主，库不执行远端脚本，也不会自动发起业务请求。
+- 默认目录包含 A2UI v0.9 的 18 个 Basic 组件名和 `Markdown`、`Table`。可[注册自定义叶组件](docs/guide/a2ui.md#自定义叶组件)或[启用网格与滑块](docs/guide/a2ui.md#可交互网格)。`A2uiClient` 生成模型指令并编码按钮事件，`onCardAction` 将动作交给宿主，库不会自动发起业务请求。
+- 在[固定版本的上游样例](https://github.com/a2ui-project/a2ui/tree/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/examples)中，43 份可用默认目录解析。注册两项网格扩展后可解析全部 44 份。支持的字段、绑定和交互范围见[组件目录](docs/guide/a2ui.md#组件与数据)。
 
 ## 构建发行包
 
@@ -216,7 +236,7 @@ npm test
 npm run check:core
 ```
 
-主机测试使用平台 API 替身。另有两个可选脚本分别检查 [AGenUI 和 A2UI 官方样例](tests/README.md)。模拟器验证覆盖本页示例，真机兼容性需在目标设备上另行验证。
+主机测试使用平台 API 替身。[可选脚本](tests/README.md)可验证 AGenUI、A2UI 官方样例和正则分析器。模拟器验证覆盖本页示例，真机兼容性需在目标设备上另行验证。
 
 文档站源码位于 `docs/`，在该目录安装依赖后运行 `npm run docs:dev`。
 

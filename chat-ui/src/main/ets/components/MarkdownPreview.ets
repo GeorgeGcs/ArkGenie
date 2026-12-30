@@ -3,6 +3,7 @@
  * handlers (Copyright 2023 Vercel, Inc., Apache-2.0). Only the active line
  * is provisional. The block parser and the message keep the original text.
  */
+import { MarkdownTableParser } from './MarkdownTable';
 import { StreamingMarkdownParser } from './StreamingMarkdownParser';
 
 export class MarkdownPreview {
@@ -13,15 +14,41 @@ export class MarkdownPreview {
       this.blocks = new StreamingMarkdownParser();
       return source;
     }
-    if (source.endsWith('\n') || source.endsWith('\r')) { return source; }
+    if (source.endsWith('\r')) { return source; }
     const tail = source.slice(-8193);
     const start = source.length - tail.length + Math.max(tail.lastIndexOf('\n'), tail.lastIndexOf('\r')) + 1;
     if (source.length - start > 8192) { return source; }
     const line = source.slice(start);
-    if (!/[*_~\x60]|\]\(/.test(line) || /^(?: {4}|\t)/.test(line)) { return source; }
+    const math = /(?:^|[\r\n]) {0,3}\$\$(?:[ \t]*[\r\n]|[^\s$])/.test(tail);
+    const table = start > 0 && line.includes('|') && /^[ \t|:-]+$/.test(line);
+    if ((!math && !table && !/[*_~\x60]|\]\(/.test(line)) || /^(?: {4}|\t)/.test(line)) { return source; }
     const blocks = this.blocks.update(source);
     const block = blocks[blocks.length - 1];
-    if (!block || block.kind === 'code' || block.kind === 'table' || block.kind === 'divider') { return source; }
+    if (!block || block.kind === 'code' || block.kind === 'table') { return source; }
+    if (table && block.kind === 'paragraph' && block.text.includes('\n')) {
+      const previous = block.text.split('\n').slice(-2)[0];
+      if (previous.includes('|')) {
+        const width = MarkdownTableParser.splitRowCells(previous).length;
+        const cells = MarkdownTableParser.splitRowCells(line);
+        if (width >= 2 && cells.length <= width && line.includes('-') &&
+          cells.every((cell: string) => /^:?-+:?$/.test(cell) || cell === ':')) {
+          if (cells[cells.length - 1] === ':') { cells[cells.length - 1] = ':---'; }
+          while (cells.length < width) { cells.push('---'); }
+          return source.slice(0, start) + '|' + cells.join('|') + '|';
+        }
+      }
+    }
+    if (math && block.kind === 'paragraph' && !/\n[ \t]*\n[ \t]*$/.test(tail)) {
+      // remend katex-handler: complete only standalone pairs in the active prose block.
+      const text = block.text.slice(-8193);
+      const open = text.match(/(?:^|\n) {0,3}\$\$(?!\$)([^`$]+?)(?:\n\$)?$/);
+      const pairs = text.match(/(?:^|\n) {0,3}\$\$(?!\$)/g);
+      if (open && pairs && pairs.length % 2 === 1 && open[1].trim() && !open[1].trimEnd().endsWith('\\')) {
+        if (text.endsWith('\n$')) { return source + '$'; }
+        return source + (open[1].includes('\n') && !source.endsWith('\n') ? '\n$$' : '$$');
+      }
+    }
+    if (!line || block.kind === 'divider') { return source; }
     const preview = MarkdownPreview.inline(line);
     return preview === line ? source : source.slice(0, start) + preview;
   }

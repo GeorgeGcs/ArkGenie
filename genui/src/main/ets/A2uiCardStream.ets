@@ -34,6 +34,9 @@ export class A2uiCardStream {
       const surface = this.controller.surface(this.id);
       if (!surface?.rootIds.length) { throw new Error('Missing card root'); }
       for (const node of surface.components.values()) {
+        if (node.type === 'grid' && node.children.some((child: string) => !surface.components.has(child))) {
+          throw new Error('Incomplete grid on ' + node.id);
+        }
         if (node.type === 'modal' && node.children.some((child: string) => !surface.components.has(child))) {
           throw new Error('Incomplete Modal on ' + node.id);
         }

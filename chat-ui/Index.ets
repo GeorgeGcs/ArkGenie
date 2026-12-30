@@ -13,3 +13,6 @@ export { MessageList } from './src/main/ets/components/MessageList';
 export { Composer } from './src/main/ets/components/Composer';
 export { SuggestedPrompts } from './src/main/ets/components/SuggestedPrompts';
 export { ChatView } from './src/main/ets/ChatView';
+export { MarkdownActions, MarkdownCopyHandler } from './src/main/ets/components/MarkdownActions';
+export { MarkdownDocument } from './src/main/ets/components/MarkdownDocument';
+export { MarkdownReferences } from './src/main/ets/components/MarkdownLinks';

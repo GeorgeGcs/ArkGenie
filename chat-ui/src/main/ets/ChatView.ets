@@ -1,5 +1,5 @@
 import { ChatCardCache } from './components/ChatCardCache';
-import { ComponentCatalog } from '@arkgenie/genui';
+import { ComponentCatalog, A2uiMediaPolicy } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './components/AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from './theme/ChatTheme';
@@ -13,8 +13,11 @@ export struct ChatView {
   @Require @Param controller: ChatController;
   @Param enableCards: boolean = false;
   @Param cardCatalog: ComponentCatalog | undefined = undefined;
+  @Param allowMedia: A2uiMediaPolicy = () => false;
+  @Param allowMarkdownImage: (url: string) => boolean = () => false;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
+  @Event onMarkdownCopy: (messageId: string, kind: string, text: string) => void = () => {};
   @Event onCardAction: CardActionHandler = () => {};
   @Param theme: ChatTheme = ChatTheme.default();
   @Param suggestedPrompts: string[] = [];
@@ -70,8 +73,11 @@ export struct ChatView {
           cardCache: this.cardCache,
           enableCards: this.enableCards,
           cardCatalog: this.cardCatalog,
+          allowMarkdownImage: this.allowMarkdownImage,
           allowCardImage: this.allowCardImage,
+          allowMedia: this.allowMedia,
           markdownBuilder: this.markdownBuilder,
+          onMarkdownCopy: this.onMarkdownCopy,
           onCardAction: this.onCardAction,
           theme: this.theme,
           referencesFor: this.referencesFor,

@@ -26,6 +26,7 @@ export interface A2uiStyle {
 }
 
 export interface CatalogNode {
+  extension?: string;
   id: string;
   type: string;
   children: string[];
@@ -101,7 +102,8 @@ function padding(value: Object): A2uiInsets | undefined {
 const TYPES: Map<string, string> = new Map<string, string>([
   ['Text', 'text'], ['Markdown', 'markdown'], ['Card', 'card'], ['Column', 'column'], ['Row', 'row'],
   ['Button', 'button'], ['TextField', 'input'], ['DateTimeInput', 'dateTime'], ['CheckBox', 'checkbox'], ['List', 'list'],
-  ['Divider', 'divider'], ['Image', 'image'], ['Icon', 'icon'], ['Slider', 'slider'],
+  ['Divider', 'divider'], ['Image', 'image'], ['Video', 'video'], ['AudioPlayer', 'audioPlayer'],
+  ['Icon', 'icon'], ['Slider', 'slider'],
   ['ChoicePicker', 'choicePicker'], ['Tabs', 'tabs'], ['Table', 'table'], ['Modal', 'modal']
 ]);
 
@@ -117,7 +119,7 @@ export class A2uiV09 {
     return names;
   }
 
-  static decode(envelope: Record<string, Object>, custom: string[] = []): CatalogCommand {
+  static decode(envelope: Record<string, Object>, custom: (name: string) => string | undefined = () => undefined): CatalogCommand {
     A2uiDataModel.validate(envelope);
     if (envelope['version'] !== 'v0.9') { throw new Error('Expected A2UI version v0.9'); }
     const keys = Object.keys(envelope).filter((key: string) => key !== 'version');
@@ -188,10 +190,10 @@ export class A2uiV09 {
     return options;
   }
 
-  private static component(item: Record<string, Object>, custom: string[]): CatalogNode {
+  private static component(item: Record<string, Object>, custom: (name: string) => string | undefined): CatalogNode {
     const id = identifier(item['id']);
     const name = identifier(item['component']);
-    const type = TYPES.get(name) ?? (custom.includes(name) ? name : undefined);
+    const type = TYPES.get(name) ?? custom(name);
     if (!type) { throw new Error('Unsupported v0.9 component on ' + id); }
     const props: Record<string, Object> = {};
     const styles: Record<string, Object> = item['styles'] === undefined ? {} : record(item['styles'], 'styles');
@@ -211,10 +213,21 @@ export class A2uiV09 {
     };
     const node: CatalogNode = { id, type, children: [], props, style };
     if (!TYPES.has(name)) {
+      node.extension = name;
+      const fields = type === 'grid' ? ['title', 'description'] : ['label', 'min', 'max', 'value'];
       for (const key of Object.keys(item)) {
         if (!['id', 'component', 'styles'].includes(key)) {
-          A2uiV09.property(item[key]);
-          props[key] = item[key];
+          if ((key === 'children' && type === 'grid') || (key === 'checks' && type === 'slider')) { continue; }
+          if (type !== name && !fields.includes(key)) { throw new Error('Unexpected extension property on ' + id); }
+          const value = item[key];
+          if (type !== name && A2uiBinding.path(value) === undefined) {
+            const numeric = type === 'slider' && key !== 'label';
+            if ((numeric && typeof value !== 'number') || (!numeric && typeof value !== 'string')) {
+              throw new Error('Invalid ' + key + ' on ' + id);
+            }
+          }
+          A2uiV09.property(value);
+          props[key] = value;
         }
       }
     }
@@ -230,8 +243,11 @@ export class A2uiV09 {
       for (const path of node.checks.paths) { A2uiBinding.pointer(path, ''); }
     }
     const children = item['children'];
+    if (type === 'grid' && (!Array.isArray(children) || !children.length || children.length > 4)) {
+      throw new Error('Expected one to four grid children');
+    }
     if (children !== undefined) {
-      if (!['row', 'column', 'list', 'card'].includes(type)) { throw new Error('Unexpected children on ' + id); }
+      if (!['row', 'column', 'list', 'card', 'grid'].includes(type)) { throw new Error('Unexpected children on ' + id); }
       // Row、Column 和 List 只消费 children，部分上游样例还带有过期的 child 字段。
       if (type === 'card' && item['child'] !== undefined) { throw new Error('Ambiguous card children'); }
       if (Array.isArray(children)) {
@@ -286,6 +302,18 @@ export class A2uiV09 {
     if (type === 'icon') { props['name'] = item['name'] ?? ''; }
     if (type === 'list') { props['direction'] = item['direction'] === 'horizontal' ? 'horizontal' : 'vertical'; }
     if (type === 'divider') { props['axis'] = item['axis'] === 'vertical' ? 'vertical' : 'horizontal'; }
+    if (type === 'video' || type === 'audioPlayer') {
+      const url = item['url'];
+      if ((typeof url !== 'string' || !url.trim()) && A2uiBinding.path(url) === undefined) {
+        throw new Error('Expected a media URL or binding');
+      }
+      const description = item['description'] ?? '';
+      if (typeof description !== 'string' && A2uiBinding.path(description) === undefined) {
+        throw new Error('Expected media description text');
+      }
+      props['url'] = url;
+      props['description'] = description;
+    }
     if (type === 'image') {
       props['src'] = item['url'] ?? '';
       props['alt'] = item['description'] ?? '';

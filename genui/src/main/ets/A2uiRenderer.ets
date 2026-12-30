@@ -1,3 +1,5 @@
+import { A2uiMedia } from './A2uiMedia';
+import { A2uiPlayback, A2uiMediaPolicy } from './model/A2uiPlayback';
 import { LengthMetrics } from '@kit.ArkUI';
 import { A2uiDateTime } from './model/A2uiDateTime';
 import { A2uiActionType, A2uiComponentContext } from './model/A2uiMessage';
@@ -9,6 +11,7 @@ const ICONS: Map<string, Resource> = new Map<string, Resource>([
   ['check', $r('sys.symbol.checkmark')], ['info', $r('sys.symbol.info_circle')],
   ['send', $r('sys.symbol.paperplane')], ['map-pin', $r('sys.symbol.map_badge_local')],
   ['user', $r('sys.symbol.person')], ['star', $r('sys.symbol.star')], ['heart', $r('sys.symbol.heart')],
+  ['calendarToday', $r('sys.symbol.calendar')],
   ['favorite', $r('sys.symbol.heart')], ['clock', $r('sys.symbol.clock')],
   ['arrow-right', $r('sys.symbol.arrow_right')], ['chevron-right', $r('sys.symbol.chevron_right')]
 ]);
@@ -95,6 +98,9 @@ export struct A2uiSurfaceView {
   @Require @Param surfaceId: string;
   @Param emptyText: string = '暂无生成式内容';
   @Param embedded: boolean = false;
+  @Param allowMedia: A2uiMediaPolicy = () => false;
+  @Param playback: A2uiPlayback = new A2uiPlayback();
+  @Param mediaReady: boolean = true;
   @Param allowImage: (url: string) => boolean = () => false;
   @BuilderParam markdownBuilder: (content: string) => void = this.defaultMarkdown;
   @Local private generation: number = 0;
@@ -214,7 +220,7 @@ export struct A2uiSurfaceView {
   @Builder
   renderNode(item: A2uiInstance, triggerFor?: A2uiInstance): void {
     if (item.node.type === 'modal') {
-      if (item.children.length === 2) {
+      if (item.children.length === 2 && !item.sharedTrigger) {
         if (item.children[0].node.type === 'button') {
           this.renderNode(item.children[0], item)
         } else {
@@ -278,8 +284,9 @@ export struct A2uiSurfaceView {
       .enabled(!this.controller.isSubmitting(this.surfaceId) &&
         (item.node.props.get('enabled') === undefined || this.prop(item, 'enabled') === true))
       .onClick(() => {
-        if (triggerFor) {
-          this.controller.openModal(this.surfaceId, triggerFor.node.id, triggerFor.scope);
+        const modal = triggerFor?.node.id ?? item.opensModal;
+        if (modal) {
+          this.controller.openModal(this.surfaceId, modal, item.scope);
         } else {
           this.controller.press(this.surfaceId, item.node.id, item.scope);
         }
@@ -289,6 +296,8 @@ export struct A2uiSurfaceView {
           .fontSize(13).fontColor('#B42121').width('100%')
       }
       this.validationHint(item)
+    } else if (item.node.type === 'grid') {
+      this.grid(item)
     } else if (item.node.type === 'buttonGroup' || item.node.type === 'row') {
       Row({ space: item.node.style?.gap ?? this.boundedValue(item, 'gap', 8, 48) }) {
         ForEach(item.children, (child: A2uiInstance) => {
@@ -378,6 +387,11 @@ export struct A2uiSurfaceView {
       Text(this.text(item, 'text')).fontSize(12).fontColor('#FFFFFF')
         .padding({ left: 8, right: 8, top: 3, bottom: 3 })
         .backgroundColor(this.text(item, 'color', '#0A59F7')).borderRadius(10)
+    } else if (item.node.type === 'video' || item.node.type === 'audioPlayer') {
+      A2uiMedia({
+        url: this.text(item, 'url'), description: this.text(item, 'description'), video: item.node.type === 'video',
+        allowMedia: this.allowMedia, playback: this.playback, ready: this.mediaReady
+      })
     } else if (item.node.type === 'image') {
       if (this.canLoad(item)) {
         Image(this.text(item, 'src'))
@@ -423,6 +437,33 @@ export struct A2uiSurfaceView {
     } else {
       Text('不支持的组件 ' + item.node.type).fontSize(12).fontColor('#8A9199')
     }
+  }
+
+  // A2UI Explorer custom-grid.ts: a bounded 2x2 grid. Base the breakpoint
+  // on available card width so a narrow bubble stays usable on a tablet.
+  @Builder
+  grid(item: A2uiInstance): void {
+    Column({ space: 10 }) {
+      if (this.text(item, 'title')) {
+        Text(this.text(item, 'title')).fontSize(18).fontWeight(FontWeight.Bold).fontColor('#182431')
+      }
+      if (this.text(item, 'description')) {
+        Text(this.text(item, 'description')).fontSize(14).fontColor('#526071')
+      }
+      GridRow({
+        columns: { xs: 1, sm: 2 },
+        breakpoints: { value: ['440vp'], reference: BreakpointsReference.ComponentSize },
+        gutter: { x: 10, y: 10 }
+      }) {
+        ForEach(item.children, (child: A2uiInstance) => {
+          GridCol() {
+            Column({ space: 6 }) { this.renderNode(child) }
+              .width('100%').padding(14).alignItems(HorizontalAlign.Start)
+              .borderRadius(14).backgroundColor('#F3F6FB')
+          }
+        }, (child: A2uiInstance) => this.childKey(child))
+      }.width('100%')
+    }.width('100%').alignItems(HorizontalAlign.Start)
   }
 
   @Builder
@@ -489,7 +530,14 @@ export struct A2uiSurfaceView {
       }.width('100%').constraintSize({ minHeight: 36 })
     } else {
       Column({ space: 8 }) {
-        if (this.text(item, 'label').length > 0) {
+        if (item.node.type === 'slider' && item.node.extension) {
+          Row({ space: 10 }) {
+            Text(this.text(item, 'label', '数值')).fontSize(15).fontWeight(FontWeight.Medium)
+              .fontColor('#182431').layoutWeight(1)
+            Text(this.text(item, 'value', this.text(item, 'min', '0')))
+              .fontSize(17).fontWeight(FontWeight.Bold).fontColor('#1765E9')
+          }.width('100%')
+        } else if (this.text(item, 'label').length > 0) {
           Text(this.text(item, 'label')).fontSize(14).fontColor('#555E6B')
         }
         if (item.node.type === 'input') {
@@ -501,9 +549,10 @@ export struct A2uiSurfaceView {
             .onChange((value: string) => { this.updateInput(item, value); })
         } else {
           Slider({
-            value: this.number(item, 'value', 0),
+            value: this.number(item, 'value', this.number(item, 'min', 0)),
             min: this.number(item, 'min', 0),
-            max: Math.max(this.number(item, 'min', 0) + 1, this.number(item, 'max', 100))
+            max: this.number(item, 'max', 100),
+            step: Math.min(1, (this.number(item, 'max', 100) - this.number(item, 'min', 0)) / 100)
           }).width('100%')
             .onChange((value: number) => { this.updateInput(item, value); })
         }

@@ -49,8 +49,13 @@ export class A2uiClient {
       throw new Error('Invalid event name in A2UI instructions');
     }
     const catalog = A2uiClient.capabilities(components);
-    const extensions = components?.customNames().map((name: string) =>
-      name + '(' + components.allowedProps(name).join(', ') + ')') ?? [];
+    const extensions = components?.customNames().map((name: string) => {
+      const type = components.extensionType(name);
+      const attributes = components.allowedProps(name).join(', ');
+      if (type === 'grid') { return name + '(' + attributes + ', children) 的 children 引用 1 到 4 个子组件 id'; }
+      if (type === 'slider') { return name + '(' + attributes + ') 的 value 可双向绑定'; }
+      return name + '(' + attributes + ') 是叶组件';
+    }) ?? [];
     const names = catalog.components.filter((name: string) => events.length > 0 || name !== 'Button');
     const actions = events.length === 0 ? '不要生成按钮。' :
       'Button 用 child 引用标签，action.event.name 只用 ' + events.join('、') +
@@ -61,8 +66,10 @@ export class A2uiClient {
       '先用 updateComponents 声明 components，根 id 为 root，布局的 children 引用子 id。再用 updateDataModel 写入数据。',
       '只用这些组件：' + names.join('、') + '。属性用 {"path":"/字段名"} 绑定。' + actions,
       'Modal 的 trigger 和 content 分别引用打开入口和弹窗内容的组件 id。确认操作放在弹窗内。' +
-        (extensions.length ? '自定义叶组件只用括号内属性：' + extensions.join('、') + '。' : ''),
+        (extensions.length ? '已注册扩展只用括号内属性，' + extensions.join('、') + '。' : ''),
       'Text.text 支持 ' + catalog.formats.join('、') + '。DateTimeInput 需打开 enableDate 或 enableTime，value 用 ISO 8601 字符串。',
+      'Video 和 AudioPlayer 的 url 使用 HTTPS，播放由用户触发，资源须经宿主授权。' +
+        'regex 的 args.pattern 只接受静态字符串，最多 256 个码点，args.value 最多 4096 个码点。',
       '校验用 checks 数组，每项含 condition 和 message。可用函数：' + catalog.checks.join('、') + '。禁止脚本和外部函数。',
       '```a2ui',
       '{"version":"v0.9","updateComponents":{"surfaceId":"todo","components":[' +

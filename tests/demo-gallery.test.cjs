@@ -9,26 +9,53 @@ const content = loadChatContent();
 const { A2uiClient, ChatContentParser, DemoReplies } = content;
 const { cards, markdown, exampleTitle } = createLoader()('entry/src/main/ets/config/DemoExamples.ets');
 const read = name => fs.readFileSync(path.join(__dirname, '../entry/src/main/resources/rawfile/cards', name + '.json'), 'utf8');
-const demo = new DemoReplies(...['packing', 'train', 'route', 'signup', 'schedule'].map(read));
+const demo = new DemoReplies(read('packing'), read('train'), read('route'), read('signup'), read('schedule'), '', {
+  form: read('advanced-form'), grid: read('native-grid'), movie: read('movie'), podcast: read('podcast')
+});
 const reply = content => demo.reply({ messages: [{ role: 'user', content }] });
 
 test('gallery prompts open the intended Markdown and card examples', () => {
   const examples = [...markdown, ...cards];
-  assert.equal(new Set(examples.map(item => item.prompt)).size, 8);
+  assert.equal(new Set(examples.map(item => item.prompt)).size, 11);
   for (const item of examples) assert.equal(exampleTitle(item.prompt), item.title);
   assert.equal(exampleTitle('自由提问'), '对话');
   assert.match(reply(markdown[0].prompt), /\| 徒步路段 \| 里程 \|/);
   assert.match(reply(markdown[1].prompt), /```typescript\ninterface Stage/);
+  const catalog = new content.ComponentCatalog();
+  catalog.registerGrid();
+  catalog.registerSlider();
   const expected = {
+    短片和播客: ['movie','podcast'], 放映设置: ['native-grid'], 表单校验: ['advanced-form'],
     活动报名: ['signup'], 路线对比: ['route'], 集合时间: ['schedule'],
     徒步清单: ['packing'], 高铁车次: ['train'], 双卡片: ['packing', 'train']
   };
   for (const { title, prompt } of cards) {
-    const parts = new ChatContentParser().update(reply(prompt), false);
+    const parts = new ChatContentParser(catalog).update(reply(prompt), false);
     assert.deepEqual(parts.filter(p => p.kind === 'card' && p.ready).map(p => p.surfaceId), expected[title], prompt);
   }
   assert.equal(reply('双卡片'), reply(cards.find(item => item.title === '双卡片').prompt));
   assert.equal(reply('长代码'), reply(markdown[1].prompt));
+});
+
+test('applying the grid sends two settings and editing any slider resets the confirmation',()=>{
+  const catalog=new content.ComponentCatalog();
+  catalog.registerGrid();
+  catalog.registerSlider();
+  const c=new content.A2uiRendererController(catalog);
+  const id='native-grid';
+  assert.deepEqual(c.applyJson(read(id)),[]);
+  const sent=[];
+  c.setActionListener(action=>{
+    if (action.type==='press') sent.push(A2uiClient.actionMessage(action).action.context);
+    DemoReplies.handle('grid',action,c);
+  });
+  assert.deepEqual(c.changeValue(id,'volume',75),[]);
+  assert.deepEqual(c.changeValue(id,'contrast',80),[]);
+  c.press(id,'apply');
+  assert.deepEqual(sent,[{vol:75,bright:30}]);
+  assert.equal(c.resolve(id,'apply-caption','text'),'已应用');
+  assert.deepEqual(c.changeValue(id,'contrast',61),[]);
+  assert.equal(c.resolve(id,'apply-caption','text'),'应用设置');
 });
 
 test('returning to the gallery stops a stream and reuses one empty session without erasing history', async () => {
@@ -48,6 +75,7 @@ test('returning to the gallery stops a stream and reuses one empty session witho
   const { DemoRuntime } = createLoader({ clock, mocks: {
     '@arkgenie/core': { ...core, PreferencesSessionStore: { open: async () => store } },
     '@arkgenie/genui': { A2uiClient },
+    '../pages/DemoCatalog': { createDemoCatalog: () => new content.ComponentCatalog() },
     './DemoConfig': { DemoConfig: { createTransport: () => transport } }
   } })('entry/src/main/ets/config/DemoRuntime.ets');
   await DemoRuntime.initialize({});
@@ -131,4 +159,14 @@ test('a synchronous identical reply gets a new card even when the list skipped s
     assert.equal(mount().resolve('packing', 'item', 'value', '/items/1'), false);
     assert.equal('generation' in message.toSnapshot(), false);
   }
+});
+
+test('offline source example puts two host references before a live checklist', () => {
+  const {SOURCES_PROMPT} = content;
+  const source = reply(SOURCES_PROMPT);
+  const [text, card] = new ChatContentParser().update(source,false);
+  assert.deepEqual(text.text.match(/\[ref_\d+\]/g), ['[ref_1]', '[ref_2]']);
+  assert.match(text.text, /\| 休息点 \| 到达 \| 停留 \|/);
+  assert.equal(card.surfaceId, 'packing');
+  assert.equal(card.ready,true);
 });

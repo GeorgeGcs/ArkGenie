@@ -1,5 +1,5 @@
 import { ChatCardCache } from './ChatCardCache';
-import { A2uiAction, A2uiRendererController, ComponentCatalog } from '@arkgenie/genui';
+import { A2uiAction, A2uiRendererController, ComponentCatalog, A2uiMediaPolicy, A2uiPlayback } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
@@ -10,8 +10,12 @@ export struct MessageList {
   @Require @Param controller: ChatController;
   @Param enableCards: boolean = false;
   @Param cardCatalog: ComponentCatalog | undefined = undefined;
+  @Param allowMedia: A2uiMediaPolicy = () => false;
+  private playback: A2uiPlayback = new A2uiPlayback();
+  @Param allowMarkdownImage: (url: string) => boolean = () => false;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
+  @Event onMarkdownCopy: (messageId: string, kind: string, text: string) => void = () => {};
   @Event onCardAction: CardActionHandler = () => {};
   @Param cardCache: ChatCardCache = new ChatCardCache();
   @Param theme: ChatTheme = ChatTheme.default();
@@ -45,13 +49,15 @@ export struct MessageList {
     }
   }
 
-  @Monitor('controller.currentSessionId')
+  @Monitor('controller', 'controller.currentSessionId')
   onSessionChange(): void {
+    this.playback.stop();
     this.following = true;
     this.onMessageCountChange();
   }
 
   aboutToDisappear(): void {
+    this.playback.stop();
     if (this.followTimer !== null) {
       clearTimeout(this.followTimer);
       this.followTimer = null;
@@ -66,8 +72,11 @@ export struct MessageList {
             message: entry.item,
             enableCards: this.enableCards,
             cardCatalog: this.cardCatalog,
+            allowMarkdownImage: this.allowMarkdownImage,
             allowCardImage: this.allowCardImage,
+            allowMedia: this.allowMedia, playback: this.playback,
             markdownBuilder: this.markdownBuilder,
+            onMarkdownCopy: this.onMarkdownCopy,
             onCardAction: (id: string, action: A2uiAction, card: A2uiRendererController) => {
               const chat = this.controller;
               const session = chat.sessionRevision;

@@ -1,6 +1,6 @@
 {
   "name": "@arkgenie/core",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "ArkGenie core: message model, streaming state machine, transport abstraction and SSE client for HarmonyOS AI chat.",
   "main": "Index.ets",
   "author": "arkgenie",

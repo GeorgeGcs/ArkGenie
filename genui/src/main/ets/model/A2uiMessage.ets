@@ -57,6 +57,7 @@ export class A2uiProps {
 }
 
 export interface A2uiComponentNode {
+  extension?: string;
   id: string;
   type: string;
   props: A2uiProps;
@@ -124,12 +125,13 @@ export class A2uiComponentBuilder {
 const BUILTINS: string[] = [
   'text', 'markdown', 'button', 'buttonGroup', 'card', 'column', 'row',
   'input', 'list', 'divider', 'progress', 'badge', 'image', 'spacer',
-  'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table', 'modal'
+  'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table', 'modal', 'grid', 'video', 'audioPlayer'
 ];
 
 /** 组件目录：白名单、扩展注册和属性级校验规则。 */
 export class ComponentCatalog {
   private builders: Map<string, A2uiComponentBuilder> = new Map();
+  private aliases: Map<string, string> = new Map();
   private propRules: Map<string, string[]> = new Map();
 
   constructor() {
@@ -151,6 +153,9 @@ export class ComponentCatalog {
     this.propRules.set('divider', ['axis']);
     this.propRules.set('progress', ['value', 'label']);
     this.propRules.set('badge', ['text', 'color']);
+    this.propRules.set('grid', ['title', 'description']);
+    this.propRules.set('video', ['url', 'description']);
+    this.propRules.set('audioPlayer', ['url', 'description']);
     this.propRules.set('image', ['src', 'alt', 'width', 'height']);
     this.propRules.set('dateTime', ['value', 'min', 'max', 'enableDate', 'enableTime', 'label']);
     this.propRules.set('datePicker', ['value', 'min', 'max']);
@@ -167,6 +172,7 @@ export class ComponentCatalog {
       ['constructor', 'prototype', 'id', 'component', 'styles', 'children', 'child', 'checks', 'action'].includes(key))) {
       throw new Error('Invalid or reserved component property');
     }
+    this.aliases.delete(type);
     this.builders.set(type, builder);
     this.propRules.set(type, allowedProps.slice());
   }
@@ -179,16 +185,32 @@ export class ComponentCatalog {
     this.register(type, entry, allowedProps);
   }
 
+  /** Explicit bindings for the A2UI Explorer's native-grid extensions. */
+  registerGrid(name: string = 'CustomGrid'): void {
+    this.register(name, new A2uiComponentBuilder(), this.allowedProps('grid'));
+    this.aliases.set(name, 'grid');
+  }
+
+  registerSlider(name: string = 'CustomSlider'): void {
+    this.register(name, new A2uiComponentBuilder(), this.allowedProps('slider'));
+    this.aliases.set(name, 'slider');
+  }
+
+  extensionType(name: string): string | undefined {
+    return this.aliases.get(name) ?? (this.builders.get(name)?.builder ? name : undefined);
+  }
+
   customNames(): string[] {
     const result: string[] = [];
     for (const name of this.builders.keys()) {
-      if (this.builders.get(name)?.builder) { result.push(name); }
+      if (this.extensionType(name)) { result.push(name); }
     }
     return result;
   }
 
   unregister(type: string): void {
     if (!this.isBuiltin(type)) {
+      this.aliases.delete(type);
       this.builders.delete(type);
       this.propRules.delete(type);
     }
@@ -237,13 +259,13 @@ export class A2uiParser {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) { throw new Error('Expected an A2UI message'); }
     const item = value as Record<string, Object>;
     if (item['op'] === undefined) {
-      const command = A2uiV09.decode(item, catalog?.customNames());
+      const command = A2uiV09.decode(item, (name: string) => catalog?.extensionType(name));
       const result: A2uiMessage = { version: 'v0.9', catalogCommand: true, surfaceId: command.surfaceId,
         op: A2uiOp.CREATE_SURFACE };
       if (command.name === 'updateComponents') {
         result.op = A2uiOp.UPDATE_COMPONENTS;
         result.components = command.nodes?.map((node: CatalogNode): A2uiComponentNode => {
-          return { id: node.id, type: node.type, children: node.children, props: A2uiProps.fromObject(node.props),
+          return { id: node.id, type: node.type, extension: node.extension, children: node.children, props: A2uiProps.fromObject(node.props),
             style: node.style, templatePath: node.templatePath, context: node.context,
             table: node.table, options: node.options, textFormat: node.textFormat, checks: node.checks };
         });
@@ -429,6 +451,20 @@ export class A2uiValidator {
     scoped: boolean = false): void {
     if (component.id.trim().length === 0) {
       errors.push('component id is required');
+    }
+    if (component.extension && (!scoped || catalog.extensionType(component.extension) !== component.type)) {
+      errors.push('Unregistered extension on ' + component.id);
+      return;
+    }
+    if (component.type === 'grid' && (!component.extension || component.children.length < 1 ||
+      component.children.length > 4 || component.templatePath !== undefined)) {
+      errors.push('Grid requires registration and one to four child IDs');
+      return;
+    }
+    if (['audioPlayer', 'video'].includes(component.type) &&
+      (!scoped || component.children.length || component.templatePath !== undefined || component.props.get('url') === undefined)) {
+      errors.push('Media components require a v0.9 URL and no children');
+      return;
     }
     if (component.type === 'dateTime' && !scoped) {
       errors.push('DateTimeInput requires a v0.9 component');

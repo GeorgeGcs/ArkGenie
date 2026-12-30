@@ -1,0 +1,21 @@
+[
+  {"version":"v0.9","createSurface":{"surfaceId":"advanced-form","catalogId":"com.arkgenie.demo:catalog-v0.9"}},
+  {
+    "version":"v0.9",
+    "updateComponents":{
+      "surfaceId":"advanced-form",
+      "components":[
+        {"id":"root","component":"Column","children":["title","hint","phone","zip","agree","submit","status"],"styles":{"gap":"26px","padding":"32px"}},
+        {"id":"title","component":"Text","text":"领取纸质路书","styles":{"color":"#182431","font-size":"42px","font-weight":"bold"}},
+        {"id":"hint","component":"Text","text":"本地示例，请使用虚构号码。","styles":{"color":"#52637A","font-size":"28px"}},
+        {"id":"phone","component":"TextField","label":"手机号码","placeholder":"11 位手机号","value":{"path":"/form/phone"},"checks":[{"condition":{"call":"regex","args":{"value":{"path":"/form/phone"},"pattern":"^1[3-9][0-9]{9}$"}},"message":"请填写 11 位手机号"}]},
+        {"id":"zip","component":"TextField","label":"邮政编码","placeholder":"6 位数字","value":{"path":"/form/zip"},"checks":[{"condition":{"call":"regex","args":{"value":{"path":"/form/zip"},"pattern":"^[0-9]{6}$"}},"message":"邮编应为 6 位数字"}]},
+        {"id":"agree","component":"CheckBox","label":"已核对以上信息","value":{"path":"/form/agree"}},
+        {"id":"submit","component":"Button","child":"submit-caption","variant":"primary","action":{"event":{"name":"register","context":{"data":{"path":"/form"}}}},"styles":{"background-color":"#165ED5","border-radius":"26px"},"checks":[{"condition":{"call":"and","args":{"values":[{"call":"regex","args":{"value":{"path":"/form/phone"},"pattern":"^1[3-9][0-9]{9}$"}},{"call":"regex","args":{"value":{"path":"/form/zip"},"pattern":"^[0-9]{6}$"}},{"path":"/form/agree"}]}},"message":"请核对手机、邮编并勾选确认。"}]},
+        {"id":"submit-caption","component":"Text","text":"确认登记","styles":{"color":"#FFFFFF","font-size":"30px"}},
+        {"id":"status","component":"Text","text":{"path":"/status"},"styles":{"color":"#146A59","font-size":"26px"}}
+      ]
+    }
+  },
+  {"version":"v0.9","updateDataModel":{"surfaceId":"advanced-form","value":{"form":{"phone":"","zip":"","agree":false},"status":"数据只保留在本机。"}}}
+]

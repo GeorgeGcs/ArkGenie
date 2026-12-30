@@ -3,6 +3,7 @@
  * Copyright (c) 2026 Huawei Device Co., Ltd. Licensed under Apache-2.0.
  * Conditions are parsed once and evaluated against the current list scope.
  */
+import { analyzeRegex, countCodePoints, MAX_REGEX_VALUE_CODE_POINTS } from './regex_subset';
 import { A2uiBinding } from './JsonPointer';
 
 type Resolver = (value: Object) => Object | undefined;
@@ -61,9 +62,24 @@ function measure(value: Object | undefined, length: boolean, max?: number): numb
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+// A2UI web_core basic_functions.ts (Apache-2.0). Hold the compiled expression
+// on its rule, so it is released with the surface and never shared across chats.
+function regexCheck(pattern: Object): (input: Object | undefined) => boolean {
+  if (typeof pattern !== 'string' || !analyzeRegex(pattern).ok) {
+    throw new Error('Invalid or unsupported regex pattern');
+  }
+  const expression = new RegExp(pattern, 'u');
+  return (input: Object | undefined): boolean => {
+    if (input !== null && typeof input === 'object') { return false; }
+    const text = String(input ?? '');
+    return text.length <= MAX_REGEX_VALUE_CODE_POINTS * 2 &&
+      countCodePoints(text) <= MAX_REGEX_VALUE_CODE_POINTS && expression.test(text);
+  };
+}
+
 export class A2uiChecks {
   static names(): string[] {
-    return ['required', 'length', 'numeric', 'email', 'and', 'or', 'not'];
+    return ['required', 'length', 'numeric', 'email', 'regex', 'and', 'or', 'not'];
   }
 
   private rules: CheckRule[] = [];
@@ -110,6 +126,7 @@ export class A2uiChecks {
       throw new Error('Unsupported check function');
     }
     const keys = name === 'and' || name === 'or' ? ['values'] :
+      name === 'regex' ? ['value', 'pattern'] :
       (name === 'length' || name === 'numeric' ? ['value', 'min', 'max'] : ['value']);
     if (Object.keys(args).some((key: string) => !keys.includes(key))) { throw new Error('Invalid check argument'); }
     if (name === 'not') {
@@ -139,6 +156,11 @@ export class A2uiChecks {
       const binding = A2uiBinding.path(target);
       if (binding === undefined) { throw new Error('Expected a check value or path'); }
       this.paths.push(binding);
+    }
+    if (name === 'regex') {
+      const matches = regexCheck(args['pattern']);
+      return (resolve: Resolver, current: Object | undefined): boolean =>
+        matches(target === undefined ? current : resolve(target));
     }
     const min = bound(args['min'], name === 'length');
     const max = bound(args['max'], name === 'length');

@@ -1,0 +1,22 @@
+[
+  {"version":"v0.9","createSurface":{"surfaceId":"movie","catalogId":"com.arkgenie.demo:catalog-v0.9"}},
+  {
+    "version":"v0.9",
+    "updateComponents":{
+      "surfaceId":"movie",
+      "components":[
+        {"id":"root","component":"Column","children":["cover","intro","open","preview"],"styles":{"gap":"26px","padding":"32px"}},
+        {"id":"cover","component":"Column","children":["category","title","meta"],"styles":{"background-color":"#123247","border-radius":"36px","padding":"42px","gap":"18px"}},
+        {"id":"category","component":"Text","text":"自然短片     /     湖畔系列","styles":{"color":"#A0DCD5","font-size":"26px"}},
+        {"id":"title","component":"Text","text":"日落之前","styles":{"color":"#FFFFFF","font-size":"52px","font-weight":"bold"}},
+        {"id":"meta","component":"Text","text":"16 秒    ·    静音    ·    横屏短片","styles":{"color":"#DFECEF","font-size":"26px"}},
+        {"id":"intro","component":"Text","text":"跟着一艘小帆船，穿过傍晚的湖面。","styles":{"color":"#52637A","font-size":"28px"}},
+        {"id":"open","component":"Button","child":"open-caption","variant":"primary","action":{"event":{"name":"open_trailer","context":{}}},"styles":{"background-color":"#165ED5","border-radius":"26px"}},
+        {"id":"open-caption","component":"Text","text":"观看短片","styles":{"color":"#FFFFFF","font-size":"30px"}},
+        {"id":"preview","component":"Modal","trigger":"open","content":"trailer"},
+        {"id":"trailer","component":"Video","url":{"path":"/video"},"description":"日落之前"}
+      ]
+    }
+  },
+  {"version":"v0.9","updateDataModel":{"surfaceId":"movie","value":{"video":"https://media.example.org/sunset.mp4"}}}
+]

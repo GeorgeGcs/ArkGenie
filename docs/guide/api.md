@@ -48,18 +48,26 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 
 - `ChatView` 展示消息列表和输入框。没有消息时可以传 `emptyBuilder` 自定义首页。未传时仍使用 `suggestedPrompts` 或空列表。
 - `MarkdownRenderer`：支持块级排版和基础行内样式。代码围栏支持反引号和波浪线，关闭符必须同类且不短于开启符。行内代码匹配相同长度的反引号，内部保留 Markdown 标记。
-- `MarkdownInlineParser`：输出 `{ text, bold, italic, code, href }` 原生文本片段，供自定义渲染使用。
+- `MarkdownInlineParser` 输出原生文本片段，包含 `text`、`bold`、`italic`、`code`、`href` 等信息。`image` 是图片地址，`note` 是脚注键，`citation` 是宿主来源的序号。
 - `Composer` 随输入内容增高，达到上限后可在输入框内滚动。语音和附件由宿主提供事件处理。
 
 `ChatTheme.reading()` 让助手回复占满可用宽度，Markdown 正文与交互卡片分开展示。`ChatTheme.default()` 和 `ChatTheme.dark()` 继续使用气泡布局。`emptyBuilder` 和阅读主题可分别接入，示例见源码 `entry/src/main/ets/pages/Index.ets`。
 
 `Composer` 的键盘与按钮提交共用生成中保护，忙碌时保留草稿。`ChatView` 使用 Controller 的接收结果，只在消息被接收后清空输入，即使界面的忙碌状态更新尚未生效也不会丢稿。直接使用 `Composer` 的宿主可提供 `trySend: (text: string) => boolean`；该接口替代 `onSend`，返回 `false` 保留草稿。未提供 `trySend` 时继续使用旧 `onSend`，其正常返回视为接收成功，同步抛错不会清空输入。
 
-消息列表使用 ArkUI `Repeat.virtualScroll()`，流式内容变化时跟随底部；用户向上滚动后暂停跟随，到达底部或切换会话后恢复。Markdown 使用稳定块标识，缓存已完成前缀，仅重新解析尾部；未闭合的大段落或代码块仍需重新解析。
+消息列表使用 ArkUI `Repeat.virtualScroll()`，流式内容变化时跟随底部；用户向上滚动后暂停跟随，到达底部或切换会话后恢复。原生 Markdown 按块分组，离屏后保留测量高度、代码展开状态和表格横向偏移。追加普通段落时扫描新增文本，长表复用已确认的表头和数据行。截断、改写或遇到可能改变结构的标记时重新解析相关部分。
 
-`MarkdownRenderer.onLink(url)` 和 `ChatView/MessageList/MessageBubble.onLink(messageId, url)` 通知宿主处理链接；库不会自动打开网址。仅 HTTP、HTTPS、mailto 链接有回调，其他目标只显示标签。基础强调与内联链接为子集，不支持引用式链接、完整 CommonMark 分隔符算法或原始 HTML。
+`MarkdownRenderer.onLink(url)` 和 `ChatView/MessageList/MessageBubble.onLink(messageId, url)` 把链接交给宿主处理。只向宿主报告 HTTP、HTTPS 和 mailto 目标，不自动打开网址。原生模式支持嵌套强调、带标题链接、尖括号网址或邮箱、引用式链接、图片说明及脚注。支持的语法是 CommonMark 的子集，不执行 HTML。
 
 行内解析超过 131072 个 UTF-16 单元时按纯文本显示，嵌套样式深度限制为 16。流式预览只处理正在输入的末行。末行超过 8192 个 UTF-16 单元或位于表格、代码围栏内时，保留原文。
+
+### 来源、脚注与图片
+
+在 `ChatView` 或 `MessageList` 上提供 `referencesFor(message)`，返回当前消息对应的 `MessageReference[]`。正文用 `[ref_1]` 指向第一条来源，点编号时 `onQuote(messageId, reference)` 收到宿主提供的对象。序号从 1 开始，没有对应来源的编号保留原文。独立使用 `MessageBubble` 时直接传 `references`。可参考[离线来源问答](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/ets/pages/Index.ets)。
+
+普通文内注释写成 `[^stop]`，下方用 `[^stop]: 此处停留 15 分钟` 定义。注释按引用顺序编号，点击查看正文。文档链接用 `[路书][guide]` 和 `[guide]: https://example.org/guide` 配对。定义可以在同一回复后面的 Markdown 段出现，重复定义保留第一条。脚注、文档链接和宿主来源各自独立，卡片 JSON 不参与收集。
+
+`allowMarkdownImage(url)` 控制 Markdown 图片，默认拒绝。原生模式显示替代文字，获准后可以点开 HTTPS 预览。独立使用 `MarkdownRenderer`、`RichMarkdown` 时传 `allowImage`。宿主还可以分别设置 `allowCardImage` 和 `allowMedia`，控制卡片里的图片与音视频。
 
 ### 对话卡片
 
@@ -68,8 +76,11 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 | 参数 | 默认值 | 用法 |
 | --- | --- | --- |
 | `enableCards` | `false` | 在助手回复中识别 `a2ui` 围栏和 `MessageContentType.CARD` |
-| `cardCatalog` | `undefined` | 传入已注册[自定义叶组件](./a2ui.md#自定义叶组件)的 `ComponentCatalog`，默认只使用内置组件 |
+| `cardCatalog` | `undefined` | 宿主可注册[叶组件](./a2ui.md#自定义叶组件)和[网格与滑块](./a2ui.md#可交互网格)，默认只使用内置组件 |
 | `onCardAction` | 空回调 | 接收 `(messageId, action, controller)`，用本次回调的控制器更新卡片 |
+| `allowMarkdownImage` | 全部拒绝 | 审核 Markdown 正文及卡片内 Markdown 的 HTTPS 图片 |
+| `allowMedia` | 全部拒绝 | 为 `Video`、`AudioPlayer` [授权或映射离线资源](./a2ui.md#音视频播放) |
+| `onMarkdownCopy` | 空回调 | 收到 `(messageId, kind, text)`，用于局部复制成功后的通知 |
 | `allowCardImage` | 全部拒绝 | 为 `Image` 组件审核 HTTPS 地址 |
 | `markdownBuilder` | `nativeMarkdown` | 同时用于助手正文和卡片中的 Markdown |
 | `showMessageActions` | `true` | 分别传入 `onCopy`、`onForward`、`onDelete` 才显示对应操作 |
@@ -128,7 +139,9 @@ struct Index {
 
 自定义渲染器可以读取 `context.preview`，也可以直接调用 `new MarkdownPreview().render(source, streaming)`。对同一段反复调用时，复用实例可保留解析缓存。
 
-原生渲染器还识别下划线式标题、分隔线、删除线和带运算符的简单行内算式。完整的代码围栏提供复制按钮，超过 14 行的代码可展开和收起，复制始终取完整代码。点击复制才会写入系统剪贴板。需要 TeX 排版和语法高亮时可使用下方增强渲染器。
+原生渲染器还识别下划线式标题、分隔线、删除线和带运算符的简单行内算式。代码围栏的结束行收到换行符后即可复制，最后一行没有换行符时等到本段结束。超过 14 行的代码可展开和收起，复制始终取完整代码。点击复制才会写入系统剪贴板。原生表格可以水平滚动，宽表可放大阅读。渲染完成后，长按段内文字可使用系统选区。
+
+`onMarkdownCopy(messageId, kind, text)` 在库写入系统剪贴板成功后通知宿主。`code` 是代码正文，`table` 是表格 Markdown，`selection` 是增强模式选区文本。宿主无需重复写入或提示。原生系统选区由操作系统处理。整条消息的复制按钮仍走 `onCopy`，需要宿主自行处理。
 
 ### 增强 Markdown
 
@@ -140,7 +153,11 @@ import { RichMarkdown } from '@arkgenie/rich-markdown';
 
 @Builder
 function richMarkdown(context: MarkdownRenderContext): void {
-  RichMarkdown({ content: context.preview, theme: context.theme, onLink: context.onLink })
+  RichMarkdown({
+    content: context.preview, streaming: context.streaming, identity: context.identity,
+    theme: context.theme, references: context.references, onCitation: context.onCitation,
+    onLink: context.onLink, onCopied: context.onCopied, allowImage: context.allowImage
+  })
 }
 
 const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
@@ -149,12 +166,15 @@ const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
 ChatView({ controller: this.controller, markdownBuilder: rich, enableCards: true })
 ```
 
-增强模式开启后台解析、按需渲染和长代码折叠。HTML 网页预览和预览脚本关闭。Mermaid 默认为关闭，可通过 `enableMermaid` 打开严格模式。图片默认禁止，`RichMarkdown.allowImage` 只接收通过检查的 HTTPS 地址，与卡片的 `allowCardImage` 分开配置。遇到本地资源语法 `$rawfile(` 或渲染失败时回退到原生 Markdown，失败信息由 `onError(code, message)` 返回。
+增强模式使用 `lv-markdown-in` 的后台解析、按需渲染、公式和语法高亮。表格可以放大与复制。内容接收完成且当前 Markdown 段至少有 120 个 UTF-16 单元时，点「选择文字」可在独立弹层里跨段选取。长文按完整块分页，选区限于当前页，不跨越卡片。关闭弹层后继续在原位置阅读。
+
+HTML 网页预览和预览脚本关闭。Mermaid 默认为关闭，可通过 `enableMermaid` 打开严格模式。遇到 `$rawfile(`、未获准的普通图片、引用定义或脚注时，相关段落可切换到原生渲染。渲染失败也会回退，并触发 `onError(code, message)`。传入 `identity` 后新消息或重新生成的内容可重新尝试增强渲染。
 
 ## GenUI
 
 - `A2uiClient.capabilities(catalog?)` 返回支持的组件、命令、校验和格式化函数。`instruction(events, catalog?)` 生成可选的模型指令。`actionMessage(action)` 编码按钮事件。详见[表单校验和事件](./a2ui.md#表单校验和事件)。
 - `ComponentCatalog.registerComponent(type, builder, allowedProps)` 注册宿主提供的 ArkUI 叶组件。传入同一个目录给 `ChatView.cardCatalog`、`new ChatContentParser(catalog)` 或 `new A2uiRendererController(catalog)`。
+- `ComponentCatalog.registerGrid()` 和 `registerSlider()` 分别注册 `CustomGrid` 和 `CustomSlider`。只注册一个时，另一个仍不可用。
 - `A2uiRendererController` 用 `openModal` 和 `dismissModal` 打开、关闭弹窗。`submit` 接收宿主的异步处理函数，`isSubmitting`、`submitError` 和 `cancelSubmit` 分别用于读取状态、查看错误和丢弃回调。参见[确认与异步提交](./a2ui.md#确认与异步提交)。
 - `A2uiCardStream` 逐段接收单张卡片的 JSON 或 JSONL，`end()` 成功后可读取 `controller`、`surfaceId` 和 `deleted`。
 - `A2uiStream` 对分片文本分帧，`A2uiParser` / `A2uiValidator` 解析并校验消息。

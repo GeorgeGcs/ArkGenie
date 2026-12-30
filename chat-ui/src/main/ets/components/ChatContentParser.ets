@@ -1,5 +1,5 @@
 import { A2uiCardStream, A2uiRendererController, A2uiStream, ComponentCatalog } from '@arkgenie/genui';
-import { StreamingMarkdownParser } from './StreamingMarkdownParser';
+import { codeFenceReady, StreamingMarkdownParser } from './StreamingMarkdownParser';
 
 export interface ChatContentPart {
   id: string;
@@ -54,6 +54,9 @@ export class ChatContentParser {
   private markdown: StreamingMarkdownParser = new StreamingMarkdownParser();
   private streams: Map<number, CardStream> = new Map();
   private previous: string = '';
+  private normalized: string = '';
+  private lineStart: number = 0;
+  private hasCard: boolean = false;
   private direct: boolean = false;
   private catalog?: ComponentCatalog;
 
@@ -62,25 +65,57 @@ export class ChatContentParser {
   }
 
   update(content: string, streaming: boolean, cardOnly: boolean = false): ChatContentPart[] {
-    const source = content.replace(/\r\n?/g, '\n');
-    if (this.direct !== cardOnly || !source.startsWith(this.previous)) { this.streams.clear(); }
-    this.previous = source;
+    const append = this.direct === cardOnly && content.startsWith(this.previous);
+    if (!append) {
+      this.streams.clear();
+      this.normalized = '';
+      this.lineStart = 0;
+      this.hasCard = false;
+    }
+    let from = append ? this.previous.length : 0;
+    if (from && this.previous.endsWith('\r') && content[from] === '\n') { from++; }
+    this.normalized += content.slice(from).replace(/\r\n?/g, '\n');
+    const source = this.normalized;
+    this.previous = content;
     this.direct = cardOnly;
     if (cardOnly) {
       const card = this.card(0, source, !streaming, streaming);
       return card.kind === 'deleted' ? [] : [card];
     }
-    if (!/^( {0,3})(?:\x60{3,}|~{3,})\s*a2ui(?:\s|$)/im.test(source)) {
-      return [part('markdown', 0, source)];
+    if (!this.hasCard) {
+      const tail = source.slice(this.lineStart);
+      this.hasCard = /^ {0,3}(?:\x60{3,}|~{3,})[ \t]*a2ui(?:\s|$)/im.test(tail);
+      this.lineStart += tail.lastIndexOf('\n') + 1;
+      if (this.lineStart < source.length && !/^ {0,3}(?:\x60|~|$)/.test(source.slice(this.lineStart))) {
+        this.lineStart = source.length;
+      }
+      if (!this.hasCard) { return [part('markdown', 0, source)]; }
     }
     const result: ChatContentPart[] = [];
     let start = 0;
     let count = 0;
+    let listIndent = 0;
     for (const block of this.markdown.update(source)) {
+      if (listIndent > 0) {
+        // A nested marker does not end the outer list or note.
+        if (/^[ \t]+$/.test(source.slice(block.offset, block.offset + listIndent))) { continue; }
+        listIndent = 0;
+      }
+      if (block.kind === 'footnote') {
+        // Same two-space continuation as StreamingMarkdownParser, independent of label length.
+        listIndent = 2;
+        continue;
+      }
+      if (block.kind === 'list') {
+        const marker = source.slice(block.offset, block.offset + 1024)
+          .match(/^[ \t]*(?:[-*+]|\d+[.)])[ \t]+/);
+        listIndent = marker ? marker[0].length : 0;
+        continue;
+      }
       if (block.kind !== 'code' || block.language.toLowerCase() !== 'a2ui' || block.end === undefined) { continue; }
       const before = source.slice(start, block.offset);
       if (before.trim()) { result.push(part('markdown', start, before)); }
-      const closed = block.closed === true && (!streaming || source[block.end - 1] === '\n');
+      const closed = codeFenceReady(block, streaming);
       // 围栏结束符还可能只收到一两个字符，不能当作 JSON 尾部提交。
       const text = streaming && !closed ? block.text.replace(/(?:^|\n) {0,3}(?:\x60+|~+)[ \t]*$/, '') : block.text;
       const card = ++count <= 8 ? this.card(block.offset, text, closed, streaming) : part('code', block.offset, text);

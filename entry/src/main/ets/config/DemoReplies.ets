@@ -1,6 +1,12 @@
 import { ChatRequest } from '@arkgenie/core';
 import { A2uiAction, A2uiActionType, A2uiClient, A2uiClientMessage, A2uiOp, A2uiRendererController } from '@arkgenie/genui';
 
+export const SOURCES_PROMPT: string = '周末带孩子徒步，怎么安排休息？';
+export const SOURCES_REPLY: string = '### 把长路拆成两段\n\n' +
+  '上午沿湖步行，先到观鸟台休息。[ref_1] 午后走林荫道，出发前补水。[ref_2]\n\n' +
+  '| 休息点 | 到达 | 停留 |\n| :--- | :--- | ---: |\n' +
+  '| 观鸟台 | 10:15 | 15 分钟 |\n| 湖心亭 | 11:30 | 30 分钟 |\n\n';
+
 const MARKDOWN: string = '### 周六徒步安排\n\n' +
   '| 徒步路段 | 里程 |\n| :--- | ---: |\n' +
   '| 上午 · 东湖绿道 | 6 km |\n| 下午 · 磨山 | 4 km |\n\n' +
@@ -36,6 +42,13 @@ function frames(json: string): string {
   return '```a2ui\n' + commands.map((item: Object) => JSON.stringify(item)).join('\n') + '\n```';
 }
 
+interface DemoCardExamples {
+  form: string;
+  grid: string;
+  movie: string;
+  podcast: string;
+}
+
 export class DemoReplies {
   private packing: string;
   private train: string;
@@ -43,19 +56,29 @@ export class DemoReplies {
   private signup: string;
   private schedule: string;
   private journey: string;
+  private form: string;
+  private grid: string;
+  private media: string;
 
   constructor(packing: string, train: string, route: string, signup: string = '', schedule: string = '',
-    journey: string = '') {
+    journey: string = '', examples?: DemoCardExamples) {
     this.packing = frames(packing);
     this.train = frames(train);
     this.route = frames(route);
     this.signup = signup ? frames(signup) : '';
     this.schedule = schedule ? frames(schedule) : '';
     this.journey = journey ? frames(journey) : '';
+    this.form = examples ? frames(examples.form) : '';
+    this.grid = examples ? frames(examples.grid) : '';
+    this.media = examples ? frames(examples.movie) + '\n\n' + frames(examples.podcast) : '';
   }
 
   reply(request: ChatRequest): string {
     const prompt = request.messages[request.messages.length - 1]?.content ?? '';
+    if (prompt === SOURCES_PROMPT) { return SOURCES_REPLY + this.packing; }
+    if (/纸质路书|邮编/.test(prompt) && this.form) { return this.form; }
+    if (/放映设置|音量/.test(prompt) && this.grid) { return this.grid; }
+    if (/短片|播客|语音导览/.test(prompt) && this.media) { return this.media; }
     if (/报名|参加/.test(prompt) && this.signup) { return this.signup; }
     if (/集合时间|选择日期/.test(prompt) && this.schedule) { return this.schedule; }
     if (/双卡片|装备和车次/.test(prompt)) { return this.packing + '\n\n' + this.train; }
@@ -109,6 +132,24 @@ export class DemoReplies {
     const id = action.surfaceId;
     const surface = controller.surface(id);
     if (!surface) { return; }
+    if (id === 'native-grid') {
+      const applied = action.type === A2uiActionType.PRESS && action.componentId === 'apply' &&
+        action.name === 'grid_button_clicked';
+      const caption = applied ? '已应用' : '应用设置';
+      if (surface.data['caption'] !== caption) {
+        controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, path: '/caption', value: caption });
+      }
+      return;
+    }
+    if (id === 'advanced-form') {
+      const submitted = action.type === A2uiActionType.PRESS && action.componentId === 'submit' &&
+        action.name === 'register';
+      const message = submitted ? '已在本机完成登记演示，未发送信息。' : '数据只保留在本机。';
+      if (surface.data['status'] !== message) {
+        controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, path: '/status', value: message });
+      }
+      return;
+    }
     if (id === 'journey') {
       DemoReplies.journeyAction(action, controller);
       return;

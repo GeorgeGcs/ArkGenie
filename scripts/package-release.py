@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 OUTPUTS = Path('build/default/outputs/default')
 MODULES = ('core', 'genui', 'chat-ui', 'rich-markdown')
 CARDS = Path('entry/src/main/resources/rawfile/cards')
+MEDIA = CARDS.parent / 'media'
 
 
 def require(condition, detail):
@@ -55,7 +56,7 @@ def check_har(data, module, app, licenses):
                         f'HAR license mismatch for {path}')
 
 
-def check_hap(data, app, licenses, cards):
+def check_hap(data, app, licenses, cards, media):
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         require(archive.testzip() is None, 'HAP failed CRC validation')
         manifest = json.loads(archive.read('module.json'))
@@ -68,6 +69,11 @@ def check_hap(data, app, licenses, cards):
         for path, content in cards.items():
             name = 'resources/rawfile/cards/' + Path(path).name
             require(json.loads(archive.read(name)) == json.loads(content), f'Stale demo card {name}')
+        for path, content in media.items():
+            name = 'resources/rawfile/media/' + Path(path).name
+            require(archive.read(name) == content, f'Stale demo media {name}')
+            require(archive.getinfo(name).compress_type == zipfile.ZIP_STORED,
+                    f'Media must be readable through a raw file descriptor: {name}')
 
 
 def examples():
@@ -121,8 +127,13 @@ def assemble():
     require(licenses and cards, 'Missing licenses or demo cards')
     files.update(licenses)
     files.update(cards)
-    for path in ('entry/src/main/ets/pages/DemoCatalog.ets', 'entry/src/main/ets/config/DemoReplies.ets'):
-        files[path] = read_text_file(ROOT / path)
+    media = {(MEDIA / name).as_posix(): (ROOT / MEDIA / name).read_bytes()
+             for name in ('lake.m4a', 'sunset.mp4')}
+    files.update(media)
+    for path in ('pages/DemoCatalog.ets', 'pages/Index.ets', 'pages/MarkdownPlayground.ets',
+                 'config/DemoReplies.ets', 'config/MarkdownSamples.ets'):
+        source = 'entry/src/main/ets/' + path
+        files[source] = read_text_file(ROOT / source)
     files.update(examples())
     for module in MODULES:
         name = module.replace('-', '_') + '.har'
@@ -131,7 +142,7 @@ def assemble():
         files['libs/' + name] = data
 
     hap = (ROOT / 'entry' / OUTPUTS / 'entry-default-unsigned.hap').read_bytes()
-    check_hap(hap, app, licenses, cards)
+    check_hap(hap, app, licenses, cards, media)
     files['SHA256SUMS'] = sums(files)
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w') as archive:

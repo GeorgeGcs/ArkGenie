@@ -1,9 +1,10 @@
 import { A2uiRendererController, A2uiStream, A2uiSurfaceView, ComponentCatalog } from '@arkgenie/genui';
+import { demoMedia } from './DemoCatalog';
 import { CardPreview } from '../config/CardPreview';
 import { DemoConfig } from '../config/DemoConfig';
 
-const TEMPLATES: string[] = ['basic', 'journey', 'signup'];
-const LABELS: string[] = ['预约参观', '高铁车次', '活动报名'];
+const TEMPLATES: string[] = ['basic', 'advanced-form', 'movie', 'podcast', 'native-grid', 'journey', 'signup'];
+const LABELS: string[] = ['预约参观', '表单校验', '短片', '播客', '网格', '高铁车次', '活动报名'];
 
 @ComponentV2
 export struct CardPlayground {
@@ -12,6 +13,7 @@ export struct CardPlayground {
   private previews: CardPreview[] = TEMPLATES.map(() => new CardPreview());
   @Local private preview: CardPreview = this.previews[0];
   @Local private selected: number = 0;
+  private scroller: Scroller = new Scroller();
 
   aboutToAppear(): void {
     this.readExample();
@@ -34,6 +36,7 @@ export struct CardPlayground {
   private select(index: number): void {
     if (this.selected === index) { return; }
     this.preview.pause();
+    if (!this.preview.editing) { this.scroller.scrollEdge(Edge.Top); }
     this.selected = index;
     this.preview = this.previews[index];
     if (!this.preview.controller && !this.preview.editing) {
@@ -61,17 +64,18 @@ export struct CardPlayground {
         })
     }
     .width('100%').height(58).padding({ left: 6, right: 16 })
-    Row() {
-      ForEach(LABELS, (label: string, index: number) => {
-        Button(label, { type: ButtonType.Normal })
-          .fontSize(14).fontColor(this.selected === index ? '#171A20' : '#606773')
-          .fontWeight(this.selected === index ? FontWeight.Medium : FontWeight.Normal)
-          .backgroundColor(this.selected === index ? '#FFFFFF' : Color.Transparent)
-          .layoutWeight(1).height(36).borderRadius(14).padding(0)
-          .onClick(() => this.select(index))
-      }, (label: string) => label)
-    }.padding(3).backgroundColor('#E4E7EC').borderRadius(17)
-    .margin({ left: 16, right: 16, bottom: 16 })
+    Scroll() {
+      Row({ space: 3 }) {
+        ForEach(LABELS, (label: string, index: number) => {
+          Button(label, { type: ButtonType.Capsule })
+            .fontSize(14).fontColor(this.selected === index ? '#1558BE' : '#505B6D')
+            .fontWeight(this.selected === index ? FontWeight.Medium : FontWeight.Normal)
+            .backgroundColor(this.selected === index ? '#FFFFFF' : Color.Transparent)
+            .height(36).padding({ left: 10, right: 10 }).onClick(() => this.select(index))
+        }, (label: string) => label)
+      }.padding({ left: 14, right: 14 })
+    }.scrollable(ScrollDirection.Horizontal).align(Alignment.Start).scrollBar(BarState.Off)
+    .width('100%').margin({ bottom: 16 })
   }
 
   @Builder
@@ -102,7 +106,7 @@ export struct CardPlayground {
 
   @Builder
   result(): void {
-    Scroll() {
+    Scroll(this.scroller) {
       Column({ space: 12 }) {
         Row() {
           Text('卡片预览').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#171A20')
@@ -115,10 +119,11 @@ export struct CardPlayground {
             A2uiSurfaceView({
               controller: this.preview.controller as A2uiRendererController,
               surfaceId: this.preview.surfaceId,
+              allowMedia: demoMedia,
               embedded: true
             })
           }.width('100%').backgroundColor(Color.White).borderRadius(18)
-          .padding(this.preview.surfaceId === 'visit' ? 16 : 0)
+          .padding(this.preview.surfaceId === 'visit' ? 16 : 0).clip(true)
         }
         Row() {
           Text('交互事件').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#171A20')

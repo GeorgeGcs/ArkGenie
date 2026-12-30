@@ -62,3 +62,52 @@ export class MarkdownTableParser {
     return content[1] === 'X' || content[1] === 'x' ? true : undefined;
   }
 }
+
+/** ArkMark TableRender (Apache-2.0), with cached measurements for complete rows. */
+export class MarkdownTableWidths {
+  private header?: string[];
+  private widths: number[] = [];
+  private count: number = 0;
+  private previous?: string[];
+  private cached: number[] = [];
+  private available: number = 0;
+
+  measure(table: MarkdownTable, available: number, streaming: boolean): number[] {
+    const rows = table.rows;
+    const limit = Math.max(1, Math.min(32, rows.length - (streaming ? 1 : 0)));
+    if (this.header !== rows[0] || limit < this.count || rows[this.count - 1] !== this.previous) {
+      this.header = rows[0];
+      this.widths = new Array<number>(table.align.length).fill(2);
+      this.count = 0;
+    }
+    let changed = this.count === 0 || available !== this.available;
+    for (let row = this.count; row < limit; row++) {
+      for (let col = 0; col < this.widths.length; col++) {
+        const cell = rows[row][col];
+        let width = 0;
+        for (let pos = 0; pos < cell.length && width < 36; pos++) {
+          const ch = cell.charCodeAt(pos);
+          width += ch < 128 ? 1 : 1.8;
+          if (ch >= 0xD800 && ch <= 0xDBFF) { pos++; }
+        }
+        if (width > this.widths[col]) {
+          this.widths[col] = width;
+          changed = true;
+        }
+      }
+    }
+    this.count = limit;
+    this.previous = rows[limit - 1];
+    if (!changed) { return this.cached; }
+    this.available = available;
+    const avg = this.widths.reduce((a: number, b: number) => a + b, 0) / this.widths.length;
+    const lower = Math.max(3, avg * 0.5);
+    const upper = Math.max(lower + 1, avg * 2.5);
+    const weights = this.widths.map((w: number) => Math.min(upper, Math.max(lower, w)));
+    const total = weights.reduce((a: number, b: number) => a + b, 0);
+    const minimum = this.widths.map((w: number) => Math.min(220, Math.max(60, Math.ceil(w * 8.2 + 24))));
+    const extra = Math.max(0, available - minimum.reduce((a: number, b: number) => a + b, 0));
+    this.cached = minimum.map((w: number, col: number) => w + extra * weights[col] / total);
+    return this.cached;
+  }
+}

@@ -2,9 +2,11 @@
 
 `@arkgenie/genui` 把 JSON 消息渲染成 ArkUI 组件。可以在对话里显示卡片，也可以单独使用 `A2uiSurfaceView`。支持 A2UI v0.9 的一部分消息和原有的 `op` 格式。
 
-[预约示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/basic.json)和[行程确认](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/basic-modal.json)使用 [Basic v0.9 目录](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/catalog.json)。`createSurface` 指定 `catalogId`，单选值使用数组，按钮通过 `child` 引用文字。其他示例用了 `styles` 等扩展。路线对比还用了 `Markdown` 和 `Table`，高铁车次使用宿主注册的 `FareBadge`。
+[预约示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/basic.json)和[行程确认](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/basic-modal.json)使用 [Basic v0.9 目录](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/catalog.json)。`createSurface` 指定 `catalogId`，单选值使用数组，按钮通过 `child` 引用文字。其他示例用了 `styles` 等扩展。路线对比还用了 `Markdown` 和 `Table`，高铁车次使用宿主注册的 `FareBadge`。
 
-HAR 压缩包保留了示例的目录结构。离线查看时，可在 `entry/src/main/resources/rawfile/cards/` 找到全部 JSON，在 `entry/src/main/ets/pages/DemoCatalog.ets` 查看票价组件，在 `entry/src/main/ets/config/DemoReplies.ets` 查看提交回调。
+HAR 压缩包保留了示例的目录结构。离线查看时，可在 `entry/src/main/resources/rawfile/cards/` 找到全部 JSON，在 `entry/src/main/ets/pages/DemoCatalog.ets` 查看票价组件、网格注册和本地媒体授权，在 `entry/src/main/ets/config/DemoReplies.ets` 查看提交回调。
+
+在 [Basic v0.9 示例目录](https://github.com/a2ui-project/a2ui/tree/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/examples)中，有 43 份只依赖标准组件，另有一份 `native-grid` 使用 `CustomGrid` 和 `CustomSlider`。默认目录包含 18 个 Basic 组件名和 `Markdown`、`Table` 两个扩展。下面列出支持的属性和交互范围，完整的协议校验仍由宿主负责。
 
 ## 在对话中显示卡片
 
@@ -63,6 +65,7 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 | `Tabs` | `tabs` 中每项含 `title` 和 `child`，`selectedIndex` 从 0 开始 |
 | `Table` | `columns` 为字符串数组，`rows` 为等宽字符串行。最多 24 列、1024 个单元格，含表头 |
 | `Divider`、`Icon`、`Image` | 横竖分隔线、内置图标及图片。只加载宿主允许的 HTTPS 图片 |
+| `Video`、`AudioPlayer` | `url` 由宿主审核，见[音视频播放](#音视频播放)。`AudioPlayer` 支持 `description`，示例目录也为 `Video` 增加了这个字段 |
 
 列表模板 `{"componentId":"item","path":"/items"}` 按数组逐项展开。`{"path":"name"}` 读取当前项的 `name`，`.` 代表当前值，`../` 可访问上一级路径。以 `/` 开头的属性路径始终从卡片数据根读取。绑定路径使用 JSON Pointer 转义。
 
@@ -94,6 +97,7 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 
 - `required` 检查值是否存在。空字符串、空数组、空对象和空值都不通过。`false` 与 `0` 都算有值，要求勾选时直接使用布尔路径。
 - `length` 按 Unicode 码点计数。`numeric` 支持有限数字和十进制数字字符串。两者都可设置包含边界的 `min` 与 `max`。`email` 检查常见邮箱格式。
+- `regex` 使用 A2UI 的[正则子集](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/typescript/core/web_core/src/common/regex_subset.ts)。`args.pattern` 为静态字符串，上限为 256 个 Unicode 码点。超限或不在子集内的模式会使规则解析失败。输入超过 4096 个码点时校验不通过。匹配按 Unicode 模式执行，要求整串匹配时请写上 `^` 和 `$`，例如 `^[0-9]{6}$`。参见[路书登记示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/advanced-form.json)中的字段和提交按钮。
 - `and` 和 `or` 接收 `args.values` 数组，`not` 接收 `args.value`。字段校验省略 `args.value` 时取字段当前值。按钮规则中的值需要显式提供。
 - 每个控件最多 16 条规则、64 个条件节点，每层逻辑组合接受 2 至 16 个子条件，嵌套深度最多 6。列表模板里的相对路径和错误提示按行区分。`validationError(surfaceId, componentId, scope, true)` 只返回已操作控件的提示，末参数默认 `false`。
 - `A2uiClient.capabilities()` 返回当前目录。可以把 `A2uiClient.instruction(['hike.signup'])` 作为模型指令的一部分。指定的事件名只约束提示文本，业务层仍需核对动作来源和参数。
@@ -118,7 +122,7 @@ function signupEvent(action: A2uiAction): string | undefined {
 
 ### 确认与异步提交
 
-[行程确认](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/basic-modal.json)中，`root` 引用 `review`，页面上只显示入口「查看行程详情」。点击后才显示 `details`。用 `Button` 作入口时仍会检查 `enabled` 和 `checks`，打开动作由组件本地处理。业务事件放在弹窗内的确认按钮上。
+[行程确认](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/basic-modal.json)中，`root` 引用 `review`，页面上只显示入口「查看行程详情」。点击后才显示 `details`。用 `Button` 作入口时仍会检查 `enabled` 和 `checks`，打开动作由组件本地处理。业务事件放在弹窗内的确认按钮上。同一作用域中，正文与 `Modal.trigger` 引用同一个按钮时只显示一个入口。列表中每行仍有自己的入口。
 
 ```json
 {"id":"review","component":"Modal","trigger":"open","content":"details"}
@@ -159,7 +163,7 @@ function confirmTrip(_id: string, event: A2uiAction, card: A2uiRendererControlle
 
 ### 自定义叶组件
 
-在创建页面时注册一次。组件由宿主编译，消息只提供名称和数据。以下代码接收 [高铁示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/journey.json) 的座席和票价，完整样式见 [DemoCatalog.ets](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/ets/pages/DemoCatalog.ets)。
+在创建页面时注册一次。组件由宿主编译，消息只提供名称和数据。以下代码接收 [高铁示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/journey.json) 的座席和票价，完整样式见 [DemoCatalog.ets](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/ets/pages/DemoCatalog.ets)。
 
 ```ts
 import { A2uiComponentContext, ComponentCatalog } from '@arkgenie/genui';
@@ -182,7 +186,55 @@ function createCatalog(): ComponentCatalog {
 {"id":"fare","component":"FareBadge","seat":"二等座","price":{"path":"/price"}}
 ```
 
-自定义组件不能覆盖内置类型，不接收子组件或动作定义。`context` 提供 `surfaceId`、`componentId`、列表项 `scope` 和本次解析的 `props`。只传递注册字段里的字符串、数字和布尔值。未注册的类型或未声明的属性会使该卡片回退到原文。切换一组组件时，给 `ChatView` 传入新的目录实例。
+通过 `registerComponent` 注册的叶组件不能覆盖内置类型，也不接收子组件或动作定义。`context` 提供 `surfaceId`、`componentId`、列表项 `scope` 和本次解析的 `props`。只传递注册字段里的字符串、数字和布尔值。未注册的类型或未声明的属性会使该卡片回退到原文。切换一组组件时，给 `ChatView` 传入新的目录实例。
+
+### 可交互网格
+
+[放映设置](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/native-grid.json)用三个滑块和一个按钮。与叶组件不同，网格由渲染器展开子节点，滑块通过现有的输入通道更新绑定。两个扩展都需要显式注册。
+
+```ts
+import { A2uiClient, ComponentCatalog } from '@arkgenie/genui';
+
+function createCatalog(): ComponentCatalog {
+  const catalog = new ComponentCatalog();
+  catalog.registerGrid();
+  catalog.registerSlider();
+  return catalog;
+}
+
+const catalog = createCatalog();
+const instruction = A2uiClient.instruction(['grid_button_clicked'], catalog);
+```
+
+将同一个 `catalog` 传给 `ChatView.cardCatalog` 或 `new A2uiCardStream(catalog)`。调用 `A2uiClient.capabilities(catalog)` 可以确认已注册的名称。使用离线示例中的组件名时保留默认注册参数。
+
+- `CustomGrid` 的 `children` 接受 1 到 4 个不同的组件 ID。标题和说明可选。可用宽度小于 440 vp 时显示一列，其余情况显示两列。
+- `CustomSlider` 使用 `label`、`value`、`min` 和 `max`。默认范围为 0 到 100。把 `value` 绑定到数据路径可联动显示。列表内用当前行相对路径写回，跨行写入会被拒绝。
+- 点击「应用设置」时，`grid_button_clicked` 的上下文只有 `vol` 和 `bright`。对比度通过嵌套在 `Card` 中的滑块修改，仅在本机显示。
+
+### 音视频播放
+
+`allowMedia(url, kind)` 和图片授权分开，默认拒绝。只有卡片接收完整、用户点击播放且宿主允许地址时才会加载。`kind` 为 `audio` 或 `video`。回调要保持无副作用，渲染和实际播放前都可能调用。
+
+```ts
+import { A2uiLocalMedia } from '@arkgenie/genui';
+
+function allowMedia(url: string, kind: string): boolean | A2uiLocalMedia {
+  if (kind === 'audio' && url === 'https://media.example.org/lake.m4a') {
+    return { audio: 'media/lake.m4a' };
+  }
+  if (kind === 'video' && url === 'https://media.example.org/sunset.mp4') {
+    return { video: $rawfile('media/sunset.mp4') };
+  }
+  return false;
+}
+```
+
+将压缩包里的 `entry/src/main/resources/rawfile/media/` 复制到应用模块的同名路径，再给 `ChatView` 或 `A2uiSurfaceView` 设置 `allowMedia`。上例把两个指定的 HTTPS 地址映射到应用内的语音和静音短片。打开[视频弹窗](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/movie.json)或[播客](https://github.com/GeorgeGcs/ArkGenie/blob/v1.3.0/entry/src/main/resources/rawfile/cards/podcast.json)即可离线体验。不要直接将消息里的路径当成本地资源路径。
+
+播放在线资源时，由宿主检查 URL、资源类型和访问权限，对准许的 HTTPS 资源返回 `true`，其余返回 `false`。在线播放需要 `ohos.permission.INTERNET`。未授权时保留文字说明，加载失败后可点击重试。
+
+同一聊天视图的音视频互斥。切换内容、退出弹窗、离开可见区域、切换会话或应用进入后台时会停止对应的播放器。独立渲染多张卡片时，可将同一个 `new A2uiPlayback()` 传给各个 `A2uiSurfaceView.playback`。独立接收分片时，设置 `mediaReady: false`，通过 `end()` 校验后再启用，并在宿主切换会话时调用 `playback.stop()`。
 
 ### 日期和格式化
 
@@ -199,7 +251,7 @@ function createCatalog(): ComponentCatalog {
 }
 ```
 
-模板最长 8192 个 UTF-16 单元、最多 64 处插值，输出最多 16384 个单元。内置调用的 `value` 使用路径绑定。校验和格式化均不执行任意脚本或自定义正则。暂不支持音视频播放器与自定义网格。
+模板最长 8192 个 UTF-16 单元、最多 64 处插值，输出最多 16384 个单元。内置调用的 `value` 使用路径绑定。校验只允许上述规则，格式化仅执行内置函数。诸如 `openUrl` 的函数请求交给宿主处理。
 
 ### 分片与降级
 

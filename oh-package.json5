@@ -1,7 +1,7 @@
 {
   "modelVersion": "26.0.0",
   "name": "ark-genie",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "ArkGenie - Generative AI chat & generative UI component kit for HarmonyOS ArkUI.",
   "dependencies": {
     "@arkgenie/core": "file:./core",

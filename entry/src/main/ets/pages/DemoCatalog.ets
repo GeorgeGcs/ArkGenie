@@ -1,4 +1,4 @@
-import { A2uiComponentContext, ComponentCatalog } from '@arkgenie/genui';
+import { A2uiComponentContext, A2uiLocalMedia, ComponentCatalog } from '@arkgenie/genui';
 
 function fareText(value: Object): string {
   return typeof value === 'number' && value > 0 && value < 10000 ? '¥' + value.toFixed(2) : '待查询';
@@ -18,6 +18,19 @@ function fareBadge(context: A2uiComponentContext): void {
 
 export function createDemoCatalog(): ComponentCatalog {
   const catalog = new ComponentCatalog();
+  catalog.registerGrid();
+  catalog.registerSlider();
   catalog.registerComponent('FareBadge', wrapBuilder(fareBadge), ['seat', 'price']);
   return catalog;
+}
+
+/** The bundled demo never sends a media request to the Internet. */
+export function demoMedia(url: string, kind: string): boolean | A2uiLocalMedia {
+  if (kind === 'audio' && url === 'https://media.example.org/lake.m4a') {
+    return { audio: 'media/lake.m4a' };
+  }
+  if (kind === 'video' && url === 'https://media.example.org/sunset.mp4') {
+    return { video: $rawfile('media/sunset.mp4') };
+  }
+  return false;
 }

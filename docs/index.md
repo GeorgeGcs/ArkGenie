@@ -15,7 +15,7 @@ features:
   - title: 流式对话
     details: SSE、Mock、OpenAI 兼容 Provider 与可取消状态机
   - title: 对话界面
-    details: 流式 Markdown、表格、任务列表和代码复制，可选公式与语法高亮
+    details: 阅读流式 Markdown，点开来源与脚注，放大宽表，复制表格和代码
   - title: 声明式 UI
-    details: 在对话中填写表单、核对弹窗并提交，支持自定义 ArkUI 组件和失败重试
+    details: 在对话里填写表单、调整网格中的滑块、播放音视频和确认行程
 ---
