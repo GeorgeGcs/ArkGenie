@@ -36,17 +36,13 @@ export struct MessageBubble {
   };
   @Event onQuote: (messageId: string, reference: MessageReference) => void = () => {
   };
-  @Event onFeedback: (messageId: string, value: string) => void = () => {
-  };
+  @Param onFeedback: ((messageId: string, value: string) => void) | undefined = undefined;
   @Event onToolAction: (messageId: string, tool: ToolCallItem) => void = () => {
   };
   @Event onLink: (messageId: string, url: string) => void = () => {};
-  @Event onCopy: (messageId: string, content: string) => void = () => {
-  };
-  @Event onForward: (messageId: string) => void = () => {
-  };
-  @Event onDelete: (messageId: string) => void = () => {
-  };
+  @Param onCopy: ((messageId: string, content: string) => void) | undefined = undefined;
+  @Param onForward: ((messageId: string) => void) | undefined = undefined;
+  @Param onDelete: ((messageId: string) => void) | undefined = undefined;
   @Local private showThinking: boolean = false;
 
   @Computed
@@ -199,37 +195,44 @@ export struct MessageBubble {
             .fontColor(this.theme.hintTextColor)
             .margin({ top: 6 })
         }
-        if (!this.message.isUser && this.message.status === MessageStatus.DONE && this.showFeedback) {
+        if (!this.message.isUser && this.message.status === MessageStatus.DONE && this.showFeedback && this.onFeedback) {
           Row({ space: 14 }) {
             Text(this.feedback === 'up' ? '已赞' : '赞')
               .fontSize(11)
               .fontColor(this.feedback === 'up' ? this.theme.userBubbleColor : this.theme.hintTextColor)
               .onClick(() => {
-                this.onFeedback(this.message.id, 'up');
+                this.onFeedback?.(this.message.id, 'up');
               })
             Text(this.feedback === 'down' ? '已踩' : '踩')
               .fontSize(11)
               .fontColor(this.feedback === 'down' ? this.theme.errorColor : this.theme.hintTextColor)
               .onClick(() => {
-                this.onFeedback(this.message.id, 'down');
+                this.onFeedback?.(this.message.id, 'down');
               })
           }
           .margin({ top: 3 })
         }
-        if (this.message.status === MessageStatus.DONE && this.showMessageActions) {
+        if (this.message.status === MessageStatus.DONE && this.showMessageActions &&
+          (this.onCopy || this.onForward || this.onDelete)) {
           Row({ space: 12 }) {
-            Text('复制')
-              .fontSize(11)
-              .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.hintTextColor)
-              .onClick(() => this.onCopy(this.message.id, this.message.content))
-            Text('转发')
-              .fontSize(11)
-              .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.hintTextColor)
-              .onClick(() => this.onForward(this.message.id))
-            Text('删除')
-              .fontSize(11)
-              .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.errorColor)
-              .onClick(() => this.onDelete(this.message.id))
+            if (this.onCopy) {
+              Text('复制')
+                .fontSize(11)
+                .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.hintTextColor)
+                .onClick(() => this.onCopy?.(this.message.id, this.message.content))
+            }
+            if (this.onForward) {
+              Text('转发')
+                .fontSize(11)
+                .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.hintTextColor)
+                .onClick(() => this.onForward?.(this.message.id))
+            }
+            if (this.onDelete) {
+              Text('删除')
+                .fontSize(11)
+                .fontColor(this.message.isUser ? this.theme.userTextColor : this.theme.errorColor)
+                .onClick(() => this.onDelete?.(this.message.id))
+            }
           }
           .margin({ top: 3 })
         }

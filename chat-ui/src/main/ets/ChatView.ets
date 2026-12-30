@@ -23,6 +23,7 @@ export struct ChatView {
   @Param autoFollow: boolean = true;
   @Param showMessageActions: boolean = true;
   @Param showFeedback: boolean = true;
+  @Param feedbackFor: (message: ChatMessage) => string = (_message: ChatMessage) => '';
   @Param referencesFor: (message: ChatMessage) => MessageReference[] =
     (_message: ChatMessage) => [];
   @Param toolCallsFor: (message: ChatMessage) => ToolCallItem[] =
@@ -35,17 +36,13 @@ export struct ChatView {
   };
   @Event onQuote: (messageId: string, reference: MessageReference) => void = () => {
   };
-  @Event onFeedback: (messageId: string, value: string) => void = () => {
-  };
+  @Param onFeedback: ((messageId: string, value: string) => void) | undefined = undefined;
   @Event onToolAction: (messageId: string, tool: ToolCallItem) => void = () => {
   };
   @Event onLink: (messageId: string, url: string) => void = () => {};
-  @Event onCopy: (messageId: string, content: string) => void = () => {
-  };
-  @Event onForward: (messageId: string) => void = () => {
-  };
-  @Event onDelete: (messageId: string) => void = () => {
-  };
+  @Param onCopy: ((messageId: string, content: string) => void) | undefined = undefined;
+  @Param onForward: ((messageId: string) => void) | undefined = undefined;
+  @Param onDelete: ((messageId: string) => void) | undefined = undefined;
 
   build() {
     Column() {
@@ -64,6 +61,7 @@ export struct ChatView {
             this.controller.send(text);
           }
         })
+          .enabled(this.controller.inputEnabled && !this.controller.isGenerating)
       } else {
         MessageList({
           controller: this.controller,
@@ -79,6 +77,7 @@ export struct ChatView {
           autoFollow: this.autoFollow,
           showMessageActions: this.showMessageActions,
           showFeedback: this.showFeedback,
+          feedbackFor: this.feedbackFor,
           onQuote: this.onQuote,
           onFeedback: this.onFeedback,
           onToolAction: this.onToolAction,
@@ -91,6 +90,8 @@ export struct ChatView {
 
       Composer({
         isGenerating: this.controller.isGenerating,
+        inputEnabled: this.controller.inputEnabled,
+        draftKey: this.controller.sessionManager.current ?? undefined,
         theme: this.theme,
         enableVoice: this.enableVoice,
         enableAttachment: this.enableAttachment,

@@ -105,3 +105,30 @@ test('card input survives remounts but stays local to the message and resets on 
   message.status = core.MessageStatus.DONE;
   assert.equal(mount(message)[0].resolve('packing', 'item', 'value', '/items/1'), false);
 });
+
+test('a synchronous identical reply gets a new card even when the list skipped sending', () => {
+  const load = createLoader();
+  const core = load('core/src/main/ets/model/ChatMessage.ets');
+  const { ChatController } = load('core/src/main/ets/ChatController.ets');
+  const { ChatCardCache } = createLoader({mocks: {
+    '@arkgenie/core': core, '@arkgenie/genui': content
+  }})('chat-ui/src/main/ets/components/ChatCardCache.ets');
+  const cache = new ChatCardCache();
+  const chat = new ChatController({send(request, cb) {
+    cb.onComplete(demo.reply(request));
+    return {cancel() {}};
+  }});
+  chat.send('双卡片');
+  const message = chat.messages[1];
+  const mount = () => cache.get(message).update(message.content, false)[0].controller;
+  for (const again of [() => chat.regenerate(), () => chat.retry(message.id)]) {
+    const old = mount();
+    old.changeValue('packing', 'item', true, '/items/1');
+    assert.equal(mount(), old);
+    again();
+    assert.equal(message, chat.messages[1]);
+    assert.notEqual(mount(), old);
+    assert.equal(mount().resolve('packing', 'item', 'value', '/items/1'), false);
+    assert.equal('generation' in message.toSnapshot(), false);
+  }
+});

@@ -3,7 +3,7 @@
 import { A2uiChoices, A2uiOption } from './A2uiChoices';
 import { A2uiChecks } from './A2uiChecks';
 import { A2uiTextFormat } from './A2uiTextFormat';
-import { A2uiBinding } from './JsonPointer';
+import { A2uiBinding, JsonPointer } from './JsonPointer';
 import { A2uiDataModel } from './A2uiDataModel';
 import { A2uiStyle, A2uiV09, CatalogNode } from './A2uiV09';
 import { A2uiLayout, A2uiGraphLimits } from './A2uiLayout';
@@ -419,8 +419,11 @@ export class A2uiValidator {
     for (const key of component.props.keys()) {
       try {
         const value = component.props.get(key);
-        if (component.type === 'choicePicker' && key === 'value' && Array.isArray(value)) {
-          if (!A2uiChoices.valid(value)) { errors.push('Invalid selection'); }
+        if (component.type === 'choicePicker' && key === 'value' && value !== undefined &&
+          A2uiBinding.path(value) === undefined) {
+          if (!A2uiChoices.valid(value, component.options ?? [], component.props.get('multiple') === true)) {
+            errors.push('Invalid selection');
+          }
         } else if (scoped && value !== undefined) { A2uiV09.property(value); }
         else { A2uiBinding.validate(value); }
       } catch (e) { errors.push((e as Error).message); }
@@ -463,7 +466,7 @@ export class A2uiSurfaceStore {
     this.catalog = catalog;
   }
 
-  apply(message: A2uiMessage): A2uiValidationResult {
+  apply(message: A2uiMessage, editingScope: string = ''): A2uiValidationResult {
     const validation = A2uiValidator.validate(message, this.catalog);
     if (!validation.valid) {
       return validation;
@@ -501,7 +504,9 @@ export class A2uiSurfaceStore {
           A2uiDataModel.update(surface.data, message.data, message.path, message.value);
         if (surface.layout?.dependsOnData()) {
           const layout = new A2uiLayout({ id: surface.id, components: surface.components, rootIds: surface.rootIds, data });
-          if (!surface.layout.sameShape(layout)) {
+          const reset = (scope: string): boolean => scope !== editingScope && this.replacesRow(message, scope);
+          if (!surface.layout.sameShape(layout) || surface.layout.hasReplacedRows(reset)) {
+            layout.reconcile(surface.layout, reset);
             surface.layout = layout;
             surface.revision = ++this.revision;
           }
@@ -534,6 +539,7 @@ export class A2uiSurfaceStore {
     if (rootId !== undefined) {
       try { candidate.layout = new A2uiLayout(candidate); }
       catch (e) { return { valid: false, errors: [(e as Error).message] }; }
+      if (surface.layout) { candidate.layout.reconcile(surface.layout); }
     }
     surface.components = components;
     surface.rootId = rootId;
@@ -574,6 +580,15 @@ export class A2uiSurfaceStore {
       result.push(surface);
     }
     return result;
+  }
+
+  private replacesRow(message: A2uiMessage, scope: string): boolean {
+    if (message.path !== undefined && (message.path || !message.catalogCommand)) {
+      return scope === message.path || scope.startsWith(message.path + '/');
+    }
+    // v0.9 的根更新递归合并对象，但整组替换数组。相同下标可能已经指向另一行。
+    if (message.value !== undefined) { return JsonPointer.get(message.value, scope) !== undefined; }
+    return message.data !== undefined && Object.keys(message.data).includes(JsonPointer.parts(scope)[0]);
   }
 
   private recomputeRoots(surface: A2uiSurface): void {

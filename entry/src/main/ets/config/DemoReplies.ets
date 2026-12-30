@@ -83,7 +83,8 @@ export class DemoReplies {
       }
       const context = A2uiClient.actionMessage(action).action.context;
       const name = context['name'];
-      const slot = context['slot'];
+      const selection = context['slot'];
+      const slot: Object = Array.isArray(selection) && selection.length === 1 ? (selection as Object[])[0] : selection;
       if (typeof name !== 'string' || context['agreed'] !== true ||
         (slot !== 'morning' && slot !== 'afternoon')) { return; }
       const length = Array.from(name.trim()).length;

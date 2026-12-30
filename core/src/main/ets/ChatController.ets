@@ -58,6 +58,7 @@ export class ChatController {
   private requestSequence: number = 0;
   private activeRequestId: number = 0;
   private activeTargetId: string = '';
+  private changingSession: boolean = false;
   @Trace private sessionId: string = '';
   private sessions: SessionManager;
   private events: ChatEventBus;
@@ -128,7 +129,7 @@ export class ChatController {
   /** 发送文本及附件元数据，不读取或上传附件内容。 */
   sendWithAttachments(text: string, attachments: Attachment[]): boolean {
     const trimmed = text.trim();
-    if (trimmed.length === 0 || this.isGenerating || !this.inputEnabled) {
+    if (trimmed.length === 0 || this.isGenerating || this.changingSession || !this.inputEnabled) {
       return false;
     }
     const userMsg = new ChatMessage(genId('u'), MessageRole.USER, trimmed);
@@ -137,16 +138,12 @@ export class ChatController {
     this.messages.push(userMsg);
 
     const assistantMsg = new ChatMessage(genId('a'), MessageRole.ASSISTANT, '');
-    assistantMsg.status = MessageStatus.SENDING;
     this.messages.push(assistantMsg);
-    this.persistMessages();
     const sentPayload: MessageSentPayload = {
       content: trimmed,
       attachments: userMsg.attachments
     };
-    this.events.emit(ChatEventType.MESSAGE_SENT, this.sessionId, userMsg.id, sentPayload);
-
-    this.requestStream(assistantMsg);
+    this.requestStream(assistantMsg, ChatEventType.MESSAGE_SENT, userMsg.id, sentPayload);
     return true;
   }
 
@@ -186,45 +183,49 @@ export class ChatController {
   }
 
   regenerate(): void {
-    if (this.isGenerating) {
+    if (this.isGenerating || this.changingSession) {
       return;
     }
     const last = this.lastAssistant();
     if (!last) {
       return;
     }
-    last.content = '';
-    last.errorText = '';
-    last.status = MessageStatus.SENDING;
     const regeneratePayload: RegeneratePayload = { regenerate: true };
-    this.events.emit(ChatEventType.MESSAGE_RETRY, this.sessionId, last.id, regeneratePayload);
-    this.requestStream(last);
+    this.requestStream(last, ChatEventType.MESSAGE_RETRY, last.id, regeneratePayload);
   }
 
   /** 重试失败气泡或被取消的回复。 */
   retry(messageId: string): void {
-    if (this.isGenerating) {
+    if (this.isGenerating || this.changingSession) {
       return;
     }
     const target = this.findById(messageId);
     if (!target || target.role !== MessageRole.ASSISTANT) {
       return;
     }
-    target.content = '';
-    target.errorText = '';
-    target.status = MessageStatus.SENDING;
-    this.events.emit(ChatEventType.MESSAGE_RETRY, this.sessionId, target.id);
-    this.requestStream(target);
+    this.requestStream(target, ChatEventType.MESSAGE_RETRY, target.id);
+  }
+
+  // 切换期间 cancel 和取消事件可能同步回调，不能在即将离开的会话启动新请求。
+  private stopForSessionChange(): void {
+    this.changingSession = true;
+    try {
+      this.stop();
+    } finally {
+      this.changingSession = false;
+    }
   }
 
   clear(): void {
-    this.stop();
+    if (this.changingSession) { return; }
+    this.stopForSessionChange();
     this.messages = [];
     this.persistMessages();
   }
 
   newSession(title: string = '新会话'): string {
-    this.stop();
+    if (this.changingSession) { return this.sessionId; }
+    this.stopForSessionChange();
     const session = this.sessions.create(title);
     this.sessionId = session.id;
     this.messages = session.messages;
@@ -236,7 +237,8 @@ export class ChatController {
     if (sessionId === this.sessionId) {
       return true;
     }
-    this.stop();
+    if (this.changingSession) { return false; }
+    this.stopForSessionChange();
     const session = this.sessions.select(sessionId);
     if (!session) {
       return false;
@@ -247,8 +249,9 @@ export class ChatController {
   }
 
   deleteSession(sessionId: string): boolean {
+    if (this.changingSession) { return false; }
     if (sessionId === this.sessionId) {
-      this.stop();
+      this.stopForSessionChange();
     }
     const deleted = this.sessions.delete(sessionId);
     if (!deleted) {
@@ -320,7 +323,7 @@ export class ChatController {
     return wires.slice(0, start).concat(wires.slice(keepFrom));
   }
 
-  private requestStream(target: ChatMessage): void {
+  private requestStream(target: ChatMessage, event: ChatEventType, messageId: string, payload?: Object): void {
     const sessionId = this.sessionId;
     const messages = this.messages;
     this.cancelFlush();
@@ -330,7 +333,19 @@ export class ChatController {
     this.pendingDelta = '';
     this.pendingTargetId = target.id;
     this.isGenerating = true;
+    target.generation++;
+    target.content = '';
+    target.errorText = '';
+    target.status = MessageStatus.SENDING;
     const request: ChatRequest = { messages: this.buildWireMessages(target.id) };
+
+    // 先固定上下文。存储和事件回调都可能在 send 返回前停止请求或切换会话。
+    if (event === ChatEventType.MESSAGE_SENT) {
+      this.persistMessages(sessionId, messages);
+      if (!this.isActive(requestId, target.id)) { return; }
+    }
+    this.events.emit(event, sessionId, messageId, payload);
+    if (!this.isActive(requestId, target.id)) { return; }
 
     const callbacks: StreamCallbacks = {
       onChunk: (delta: string): void => {
@@ -342,8 +357,8 @@ export class ChatController {
         }
         this.pendingDelta += delta;
         const chunkPayload: MessageChunkPayload = { delta };
-        this.events.emit(ChatEventType.MESSAGE_CHUNK, sessionId, target.id, chunkPayload);
         this.scheduleFlush(target, requestId);
+        this.events.emit(ChatEventType.MESSAGE_CHUNK, sessionId, target.id, chunkPayload);
       },
       onComplete: (fullText: string): void => {
         if (!this.isActive(requestId, target.id)) {

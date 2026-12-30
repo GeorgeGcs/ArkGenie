@@ -18,20 +18,17 @@ export struct MessageList {
   @Param thinkingFor: (message: ChatMessage) => string = (_message: ChatMessage) => '';
   @Param showMessageActions: boolean = true;
   @Param showFeedback: boolean = true;
+  @Param feedbackFor: (message: ChatMessage) => string = (_message: ChatMessage) => '';
   @Param autoFollow: boolean = true;
   @Event onQuote: (messageId: string, reference: MessageReference) => void = () => {
   };
-  @Event onFeedback: (messageId: string, value: string) => void = () => {
-  };
+  @Param onFeedback: ((messageId: string, value: string) => void) | undefined = undefined;
   @Event onToolAction: (messageId: string, tool: ToolCallItem) => void = () => {
   };
   @Event onLink: (messageId: string, url: string) => void = () => {};
-  @Event onCopy: (messageId: string, content: string) => void = () => {
-  };
-  @Event onForward: (messageId: string) => void = () => {
-  };
-  @Event onDelete: (messageId: string) => void = () => {
-  };
+  @Param onCopy: ((messageId: string, content: string) => void) | undefined = undefined;
+  @Param onForward: ((messageId: string) => void) | undefined = undefined;
+  @Param onDelete: ((messageId: string) => void) | undefined = undefined;
   private scroller: Scroller = new Scroller();
   private following: boolean = true;
   private followTimer: number | null = null;
@@ -76,28 +73,21 @@ export struct MessageList {
             thinking: this.thinkingFor(entry.item),
             showMessageActions: this.showMessageActions,
             showFeedback: this.showFeedback,
+            feedback: this.feedbackFor(entry.item),
             onRetry: (messageId: string) => {
               this.controller.retry(messageId);
             },
             onQuote: (messageId: string, reference: MessageReference) => {
               this.onQuote(messageId, reference);
             },
-            onFeedback: (messageId: string, value: string) => {
-              this.onFeedback(messageId, value);
-            },
+            onFeedback: this.onFeedback,
             onToolAction: (messageId: string, tool: ToolCallItem) => {
               this.onToolAction(messageId, tool);
             },
             onLink: (messageId: string, url: string) => this.onLink(messageId, url),
-            onCopy: (messageId: string, content: string) => {
-              this.onCopy(messageId, content);
-            },
-            onForward: (messageId: string) => {
-              this.onForward(messageId);
-            },
-            onDelete: (messageId: string) => {
-              this.onDelete(messageId);
-            }
+            onCopy: this.onCopy,
+            onForward: this.onForward,
+            onDelete: this.onDelete
           })
         }
       }).key((item: ChatMessage) => item.id).virtualScroll()

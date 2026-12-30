@@ -15,7 +15,7 @@
             {"condition":{"call":"length","args":{"min":2,"max":12}},"message":"昵称须为 2 至 12 个字符"}
           ]
         },
-        {"id":"time","component":"ChoicePicker","label":"选择场次","variant":"singleSelection","options":[{"label":"上午 08:00","value":"morning"},{"label":"下午 14:00","value":"afternoon"}],"value":{"path":"/slot"}},
+        {"id":"time","component":"ChoicePicker","label":"选择场次","variant":"mutuallyExclusive","options":[{"label":"上午 08:00","value":"morning"},{"label":"下午 14:00","value":"afternoon"}],"value":{"path":"/slot"}},
         {"id":"agreed","component":"CheckBox","label":"我已阅读集合说明","value":{"path":"/agreed"}},
         {
           "id":"submit","component":"Button","child":"label","styles":{"background-color":"#1765E9"},

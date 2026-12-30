@@ -3,6 +3,37 @@ const assert = require('node:assert/strict');
 const { createLoader } = require('./helpers/ets-loader.cjs');
 const { StreamingMarkdownParser } = createLoader()('chat-ui/src/main/ets/components/StreamingMarkdownParser.ets');
 
+test('a closing fence at EOF remains provisional and CRLF can span two updates', () => {
+  const source = 'a|b\n-|-\n1|2\n  ~~~~ts\r\n  x\r  ~~~~   tail\r\n ~~~\n   ~~~~~\t\r\n```a2ui\n{}\n```\n后文';
+  const parser = new StreamingMarkdownParser();
+  for (let n=1; n<=source.length; n++) {
+    const value = source.slice(0,n);
+    assert.deepEqual(parser.update(value), new StreamingMarkdownParser().update(value));
+  }
+  for (const value of ['```\n   a\n```','```\n   a\n```x','```\n','```\nchanged\n```','']) {
+    assert.deepEqual(parser.update(value), new StreamingMarkdownParser().update(value));
+  }
+});
+
+test('a long code stream scans each body chunk once and keeps earlier snapshots intact', () => {
+  const parser = new StreamingMarkdownParser();
+  const source = '  ~~~ts\n' + '  const value = 1;\n'.repeat(4000) + 'x'.repeat(20000);
+  const first = parser.update(source.slice(0,64));
+  let scanned = 64;
+  const fence = parser.fence;
+  const read = fence.read.bind(fence);
+  fence.read = text => { scanned += text.length; return read(text); };
+  for (let pos=64; pos<source.length; pos+=64) parser.update(source.slice(0,pos+64));
+  assert.equal(parser.fence,fence);
+  assert.equal(scanned,source.length);
+  assert.deepEqual(first,new StreamingMarkdownParser().update(source.slice(0,64)));
+  const [code,after] = parser.update(source+'\n~~~\n\nnext');
+  assert.equal(code.text,'const value = 1;\n'.repeat(4000)+'x'.repeat(20000));
+  assert.equal(code.closed,true);
+  assert.equal(after.text,'next');
+  assert.equal(parser.update(source+'\n~~~\n\nnext text')[0],code);
+});
+
 test('incremental Markdown equals fresh parsing for every streamed character including code fences', () => {
   const content = '# 标题\n\n段落😀\n第二行\n\n- 条目\n- 条目\n> 引用\n\n```ts\nlet a = 1;\n\n```\n\n末尾';
   const parser = new StreamingMarkdownParser();

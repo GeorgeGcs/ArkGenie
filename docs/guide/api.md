@@ -71,12 +71,57 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 | `onCardAction` | 空回调 | 接收 `(messageId, action, controller)`，用本次回调的控制器更新卡片 |
 | `allowCardImage` | 全部拒绝 | 为 `Image` 组件审核 HTTPS 地址 |
 | `markdownBuilder` | `nativeMarkdown` | 同时用于助手正文和卡片中的 Markdown |
-| `showMessageActions` | `true` | 显示复制、转发等消息操作 |
-| `showFeedback` | `true` | 显示赞和踩 |
+| `showMessageActions` | `true` | 分别传入 `onCopy`、`onForward`、`onDelete` 才显示对应操作 |
+| `showFeedback` | `true` | 传入 `onFeedback` 后显示赞和踩 |
+
+在 `ChatView` 或 `MessageList` 上设置 `feedbackFor` 可按消息回显 `up` 或 `down`。单独使用 `MessageBubble` 时传 `feedback`。下面的页面只接入复制和反馈。反馈保存在当前页面，点击同一项可撤回。
+
+```ts
+import { pasteboard } from '@kit.BasicServicesKit';
+import { ChatController, ChatMessage, MockTransport } from '@arkgenie/core';
+import { ChatView } from '@arkgenie/chat-ui';
+
+@Entry
+@ComponentV2
+struct Index {
+  private controller: ChatController = new ChatController(new MockTransport());
+  @Local private votes: Map<string, string> = new Map();
+  @Local private notice: string = '';
+
+  private async copy(text: string): Promise<void> {
+    try {
+      await pasteboard.getSystemPasteboard().setData(pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, text));
+      this.notice = '已复制';
+    } catch (error) {
+      this.notice = '复制失败';
+    }
+  }
+
+  build() {
+    Column() {
+      if (this.notice) { Text(this.notice).padding(8) }
+      ChatView({
+        controller: this.controller,
+        suggestedPrompts: ['介绍一下 ArkGenie'],
+        onCopy: (_id: string, text: string) => { this.copy(text); },
+        feedbackFor: (message: ChatMessage) => this.votes.get(message.id) ?? '',
+        onFeedback: (id: string, vote: string) => {
+          if (this.votes.get(id) === vote) { this.votes.delete(id); }
+          else { this.votes.set(id, vote); }
+        }
+      }).layoutWeight(1)
+    }.width('100%').height('100%')
+  }
+}
+```
+
+同一 `ChatView` 内，输入框按会话对象临时保存未发送的草稿。`controller.inputEnabled = false` 会禁用编辑和发送，仍可停止正在生成的回复。草稿不写入会话快照。
 
 原生 Markdown 支持只读任务列表和带对齐标记的表格。表格最多 24 列、1024 个单元格，超出的内容保留为文本。表格内的转义竖线和配对行内代码中的竖线不会拆列。需要可操作的清单时，使用 [卡片](./a2ui.md) 的 `CheckBox`。
 
 ### 流式 Markdown
+
+原生解析器在围栏起始行换行后只扫描新增代码。收到结束标记时会暂时闭合，若新字符使它变成普通代码行，则恢复为正文。替换或截断原文后重新解析。
 
 `MarkdownRenderContext.content` 始终保存当前 Markdown 段原文。`streaming` 表示该段正在追加，`preview` 是给渲染器的临时文本。未闭合的行内代码、强调和删除线可先显示样式，未接收完的链接暂时只显示标签。生成结束或取消后，`preview` 与 `content` 相同。复制消息、会话快照和卡片解析使用原文。
 

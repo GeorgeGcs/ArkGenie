@@ -86,6 +86,8 @@ export struct A2uiSurfaceView {
   @Param allowImage: (url: string) => boolean = () => false;
   @BuilderParam markdownBuilder: (content: string) => void = this.defaultMarkdown;
   @Local private generation: number = 0;
+  private instanceIds: WeakMap<A2uiInstance, number> = new WeakMap();
+  private nextId: number = 0;
 
   @Monitor('controller', 'surfaceId')
   changeSurface(): void {
@@ -121,11 +123,9 @@ export struct A2uiSurfaceView {
   @Builder
   content(): void {
     Column({ space: 10 }) {
-      // 只在组件关系或模板行数变化时替换子树，输入回写保留焦点。
       ForEach(this.roots, (item: A2uiInstance) => {
         this.renderNode(item)
-      }, (item: A2uiInstance) => this.generation + ':' +
-        this.controller.surface(this.surfaceId)?.revision + ':' + item.node.id)
+      }, (item: A2uiInstance) => this.generation + ':' + this.childKey(item))
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
@@ -480,7 +480,12 @@ export struct A2uiSurfaceView {
   }
 
   private childKey(item: A2uiInstance): string {
-    return item.scope.length + ':' + item.scope + item.node.id;
+    let id = this.instanceIds.get(item);
+    if (id === undefined) {
+      id = ++this.nextId;
+      this.instanceIds.set(item, id);
+    }
+    return String(id);
   }
 
   private prop(item: A2uiInstance, key: string): Object | undefined {

@@ -2,6 +2,8 @@
 
 `@arkgenie/genui` 把 JSON 消息渲染成 ArkUI 组件。可以在对话里显示卡片，也可以单独使用 `A2uiSurfaceView`。支持 A2UI v0.9 的一部分消息和原有的 `op` 格式。
 
+[预约示例](../../entry/src/main/resources/rawfile/cards/basic.json)使用 [Basic v0.9 目录](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/catalog.json)。`createSurface` 指定 `catalogId`，单选值使用数组，按钮通过 `child` 引用文字。其他演示卡片使用了 `styles` 等扩展，路线对比还使用 `Markdown` 和 `Table`。在只接受 Basic 的服务端，请从预约示例开始。
+
 ## 在对话中显示卡片
 
 给 `ChatView` 设置 `enableCards: true`。让模型或服务端在助手回复中输出以下内容。每一行 JSON 都是完整的消息，网络分片可以落在任意字符之间。
@@ -54,7 +56,7 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 | `Button` | `child` 或 `text` 指定内容，`action.event` 或 `action.functionCall` 指定动作，`enabled` 控制可用性 |
 | `TextField`、`CheckBox`、`Slider` | `value` 绑定字符串、布尔值或数值。输入先回写，再发送事件 |
 | `DateTimeInput` | `enableDate` 与 `enableTime` 至少打开一项。`value` 使用 ISO 日期、时间或日期时间字符串，可绑定 `min` 和 `max` |
-| `ChoicePicker` | `options` 中每项含 `label` 和 `value`。`variant: "multipleSelection"` 启用多选 |
+| `ChoicePicker` | `mutuallyExclusive` 单选，`multipleSelection` 多选。`options` 中每项含 `label` 和唯一的 `value`。推荐用数组，单选也兼容旧的字符串绑定 |
 | `Tabs` | `tabs` 中每项含 `title` 和 `child`，`selectedIndex` 从 0 开始 |
 | `Table` | `columns` 为字符串数组，`rows` 为等宽字符串行。最多 24 列、1024 个单元格，含表头 |
 | `Divider`、`Icon`、`Image` | 横竖分隔线、内置图标及图片。只加载宿主允许的 HTTPS 图片 |
@@ -66,6 +68,8 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 ### 表单校验和事件
 
 `TextField`、`CheckBox`、`Slider`、`ChoicePicker`、`DateTimeInput` 和 `Button` 都可声明 `checks`。每条规则包含 `condition` 和 `message`，按顺序显示第一条未通过的提示。输入变更先回写，便于使用新值做校验和更新其他组件。`TextField` 设置 `variant: "obscured"` 时使用密码输入模式，宿主仍需保护原始输入。
+
+在 `updateComponents` 中只发送需要修改的节点。未改动的输入框保留编辑值和校验提示，重新下发输入定义会重置本地输入。替换整个模板数组会清除旧行的临时状态。`changeValue` 和数据绑定会拒绝未知选项、重复项和单选多值，失败时保留原值。
 
 **按钮只检查自身声明的条件。** 提交时必须满足的规则应写进按钮的 `checks`。校验未通过时，卡片显示提示并阻止本次事件。下面的按钮要求昵称长度合规，且用户已经勾选说明。
 

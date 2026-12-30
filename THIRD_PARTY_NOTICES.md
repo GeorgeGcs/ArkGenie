@@ -17,7 +17,7 @@
 - Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin.
 - License: MIT, included in [chat-ui resources](chat-ui/src/main/resources/rawfile/third_party/markdown-it.LICENSE).
 
-`MarkdownInlineParser.ets` adapts the exact-run code span scanner, failed-backtick cache, content normalization and ASCII punctuation escapes. `StreamingMarkdownParser.ets` adapts fence marker, length, indentation and closing-tail checks. The native inline token model and basic emphasis/link handling are local code; the complete markdown-it parser, plugins and HTML renderer are not included. This remains a Markdown subset, with no HTML execution.
+`MarkdownInlineParser.ets` adapts the exact-run code span scanner, failed-backtick cache, content normalization and ASCII punctuation escapes. The `CodeFence` scanner in `StreamingMarkdownParser.ets` adapts the marker run, indentation limit and closing-tail checks to keep their state across chunks. The native inline token model and basic emphasis/link handling are local code. The complete markdown-it parser, plugins and HTML renderer are not included. This remains a Markdown subset, with no HTML execution.
 
 ## jsonpointer
 

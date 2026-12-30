@@ -252,7 +252,13 @@ export class A2uiV09 {
       props['label'] = item['label'] ?? '';
       props['multiple'] = variant === 'multipleSelection';
       props['value'] = item['value'] ?? ([] as string[]);
-      if (A2uiBinding.path(props['value']) === undefined && !A2uiChoices.valid(props['value'])) {
+      const selected = props['value'];
+      // AGenUI 多选初值允许重复，载入时归一化，后续写入严格校验。
+      if (props['multiple'] && Array.isArray(selected) && selected.length <= 128) {
+        props['value'] = Array.from(new Set<string>(selected as string[]));
+      }
+      if (A2uiBinding.path(props['value']) === undefined &&
+        !A2uiChoices.valid(props['value'], node.options, props['multiple'] === true)) {
         throw new Error('Invalid selection');
       }
     }

@@ -39,23 +39,120 @@ export interface MarkdownBlock {
   end?: number;
 }
 
+// markdown-it 的闭合标记检查可在任意字符处分片。最后一行没有换行时，
+// 即使它暂时满足闭合条件，也保留扫描位置，下一片仍可能把它变回普通代码。
+class CodeFence {
+  private offset: number;
+  private language: string;
+  private marker: string;
+  private length: number;
+  private indent: number;
+  private body: string = '';
+  private lineStart: number = 0;
+  private spaces: number = 0;
+  private markers: number = 0;
+  private trailing: boolean = false;
+  private possible: boolean = true;
+  complete: boolean = false;
+
+  constructor(offset: number, language: string, marker: string, indent: number) {
+    this.offset = offset;
+    this.language = language;
+    this.marker = marker[0];
+    this.length = marker.length;
+    this.indent = indent;
+  }
+
+  private line(part: string): void {
+    let skip = 0;
+    for (let i = 0; this.possible && i < part.length; i++) {
+      const ch = part[i];
+      if (this.markers === 0 && ch === ' ') {
+        if (++this.spaces <= this.indent) { skip++; }
+        if (this.spaces > 3) { this.possible = false; }
+      } else if (!this.trailing && ch === this.marker) {
+        this.markers++;
+      } else if (this.markers >= this.length && ch.trim() === '' && ch !== '\u2028' && ch !== '\u2029') {
+        this.trailing = true;
+      } else {
+        this.possible = false;
+      }
+    }
+    this.body += part.slice(skip);
+  }
+
+  read(chunk: string): number {
+    let start = 0;
+    while (start < chunk.length) {
+      const end = chunk.indexOf('\n', start);
+      if (end < 0) {
+        this.line(chunk.slice(start));
+        return chunk.length;
+      }
+      this.line(chunk.slice(start, end));
+      start = end + 1;
+      if (this.possible && this.markers >= this.length) {
+        this.complete = true;
+        break;
+      }
+      this.body += '\n';
+      this.lineStart = this.body.length;
+      this.possible = true;
+      this.spaces = 0;
+      this.markers = 0;
+      this.trailing = false;
+    }
+    return start;
+  }
+
+  block(end: number): MarkdownBlock {
+    const closed = this.possible && this.markers >= this.length;
+    const text = closed ? this.body.slice(0, Math.max(0, this.lineStart - 1)) : this.body;
+    return { id: String(this.offset), offset: this.offset, kind: 'code', text, level: 0,
+      language: this.language, closed, end };
+  }
+}
+
 export class StreamingMarkdownParser {
   private previous: string = '';
+  private normalized: string = '';
+  private fence?: CodeFence;
   private committed: MarkdownBlock[] = [];
   private tailStart: number = 0;
   private cached: MarkdownBlock[] = [];
 
   update(content: string): MarkdownBlock[] {
-    const normalized = content.replace(/\r\n?/g, '\n');
-    if (normalized === this.previous) { return this.cached; }
-    if (!normalized.startsWith(this.previous)) {
+    if (content === this.previous) { return this.cached; }
+    const append = content.startsWith(this.previous);
+    if (!append) {
       this.committed = [];
       this.tailStart = 0;
+      this.fence = undefined;
+      this.normalized = '';
+    }
+    let from = append ? this.previous.length : 0;
+    if (append && this.previous.endsWith('\r') && content[from] === '\n') { from++; }
+    const chunk = content.slice(from).replace(/\r\n?/g, '\n');
+    this.previous = content;
+    this.normalized += chunk;
+    const normalized = this.normalized;
+    if (this.fence) {
+      this.tailStart += this.fence.read(chunk);
+      const block = this.fence.block(this.tailStart);
+      if (!this.fence.complete) {
+        this.cached = this.committed.concat(block);
+        return this.cached;
+      }
+      this.committed = this.committed.concat(block);
+      this.fence = undefined;
     }
     const tail = this.parse(normalized.substring(this.tailStart), this.tailStart);
     this.cached = this.committed.concat(tail);
     // 最后一行可能继续变成表格行，或让尚未换行的围栏失效。
-    if (tail.length > 1) {
+    if (this.fence) {
+      this.committed = this.cached.slice(0, -1);
+      this.tailStart = normalized.length;
+    } else if (tail.length > 1) {
       let keep = tail.length - 1;
       const previous = tail[keep - 1];
       const last = tail[keep];
@@ -66,23 +163,16 @@ export class StreamingMarkdownParser {
       this.committed = this.committed.concat(tail.slice(0, keep));
       this.tailStart = tail[keep].offset;
     }
-    this.previous = normalized;
     return this.cached;
   }
 
   private parse(content: string, base: number): MarkdownBlock[] {
     const result: MarkdownBlock[] = [];
     const lines: string[] = content.split('\n');
-    let inCode = false;
-    let codeLanguage = '';
-    let codeLines: string[] = [];
+    let fence: CodeFence | undefined = undefined;
     let paragraph: string[] = [];
     let offset = base;
     let paragraphStart = base;
-    let codeStart = base;
-    let fenceMarker = '';
-    let fenceLength = 0;
-    let fenceIndent = 0;
 
     const flushParagraph = (): void => {
       if (paragraph.length > 0) {
@@ -90,38 +180,27 @@ export class StreamingMarkdownParser {
         paragraph = [];
       }
     };
-    const flushCode = (closed: boolean): void => {
-      result.push({ id: String(codeStart), offset: codeStart, kind: 'code', text: codeLines.join('\n'),
-        level: 0, language: codeLanguage, closed, end: Math.min(offset, base + content.length) });
-      codeLines = [];
-      codeLanguage = '';
-    };
-
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index];
       const lineStart = offset;
       offset += line.length + 1;
-      const trimmed: string = line.trim();
-      const fence = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/);
-      if (inCode) {
-        if (fence && fence[2][0] === fenceMarker && fence[2].length >= fenceLength && fence[3].trim().length === 0) {
-          flushCode(true);
-          inCode = false;
-        } else {
-          let remove = 0;
-          while (remove < fenceIndent && line[remove] === ' ') { remove++; }
-          codeLines.push(line.slice(remove));
+      if (fence) {
+        fence.read(index + 1 < lines.length ? line + '\n' : line);
+        if (fence.complete) {
+          result.push(fence.block(offset));
+          fence = undefined;
         }
         continue;
       }
-      if (fence && !(fence[2][0] === '`' && fence[3].indexOf('`') >= 0)) {
+      const trimmed: string = line.trim();
+      const open = line.match(/^( {0,3})(`{3,}|~{3,})(.*)$/);
+      if (open && !(open[2][0] === '`' && open[3].indexOf('`') >= 0)) {
         flushParagraph();
-        inCode = true;
-        codeStart = lineStart;
-        fenceMarker = fence[2][0];
-        fenceLength = fence[2].length;
-        fenceIndent = fence[1].length;
-        codeLanguage = fence[3].trim().split(/\s+/)[0];
+        fence = new CodeFence(lineStart, open[3].trim().split(/\s+/)[0], open[2], open[1].length);
+        if (index + 1 === lines.length) {
+          result.push(fence.block(base + content.length));
+          fence = undefined;
+        }
         continue;
       }
       if (trimmed.length === 0) {
@@ -182,8 +261,9 @@ export class StreamingMarkdownParser {
       if (paragraph.length === 0) { paragraphStart = lineStart; }
       paragraph.push(line);
     }
-    if (inCode) {
-      flushCode(false);
+    if (fence) {
+      this.fence = fence;
+      result.push(fence.block(base + content.length));
     } else {
       flushParagraph();
     }

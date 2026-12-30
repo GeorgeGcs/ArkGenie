@@ -23,6 +23,103 @@ const mount = (...messages) => {
   return {c,events};
 };
 
+test('component patches retain untouched controls, local edits and visible validation errors', () => {
+  const name = {id:'name',component:'TextField',label:'昵称',value:'Lin',checks:[check(call('required'))]};
+  const heading = {id:'heading',component:'Text',text:'说明'};
+  const {c} = mount(components(
+    {id:'root',component:'Column',children:['name','heading','check','send']},name,heading,
+    {id:'check',component:'CheckBox',value:false},submit(call('required',{value:bind('/missing')}))));
+  const root = c.roots('s')[0];
+  const [input, caption] = root.children;
+  c.changeValue('s','name','');
+  c.changeValue('s','check',true);
+  c.press('s','send');
+  assert.deepEqual(apply(c,components({...heading,text:'已更新'})),[]);
+  assert.equal(c.roots('s')[0],root);
+  assert.equal(root.children[0],input);
+  assert.notEqual(root.children[1],caption);
+  assert.equal(c.resolve('s','name','value'),'');
+  assert.equal(c.resolve('s','check','value'),true);
+  assert.equal(c.validationError('s','name','',true),'invalid');
+  assert.equal(c.validationError('s','send','',true),'invalid');
+  assert.deepEqual(apply(c,components({...name,value:'new'})),[]);
+  assert.notEqual(root.children[0],input);
+  assert.equal(c.resolve('s','name','value'),'new');
+  assert.equal(c.validationError('s','name','',true),'');
+  assert.equal(c.resolve('s','check','value'),true);
+});
+
+test('local edits stay in their template scope and reset when rows or the surface are replaced', () => {
+  const form = components(
+    {id:'root',component:'Column',children:['list','caption','note']},
+    {id:'list',component:'List',children:{path:'/rows',componentId:'input'}},
+    {id:'input',component:'TextField',value:'default'},
+    {id:'note',component:'TextField',value:''}
+  );
+  const {c} = mount(form,data({rows:[1,2]}));
+  const field = i => c.resolve('s','input','value','/rows/'+i);
+  c.changeValue('s','input','a','/rows/0');
+  c.changeValue('s','input','b','/rows/1');
+  c.changeValue('s','note','keep');
+  assert.deepEqual(apply(c,components({id:'caption',component:'Text',text:'added'}),data({title:'x'})),[]);
+  assert.deepEqual([field(0),field(1)],['a','b']);
+  assert.deepEqual(apply(c,{op:'updateData',surfaceId:'s',path:'/rows/1',value:3}),[]);
+  assert.deepEqual([field(0),field(1)],['a','default']);
+  assert.deepEqual(apply(c,data({rows:[3,1]})),[]);
+  assert.deepEqual([field(0),field(1)],['default','default']);
+  assert.equal(c.resolve('s','note','value'),'keep');
+  assert.deepEqual(apply(c,{version:'v0.9',createSurface:{surfaceId:'s'}},form),[]);
+  assert.equal(c.resolve('s','note','value'),'');
+});
+
+test('the Basic catalog example emits a single-element selection without extension properties', () => {
+  const {c,events} = mount(...JSON.parse(read('basic')));
+  c.selectOption('visit','slot',1);
+  c.press('visit','confirm');
+  assert.equal(events.at(-1).name,'visit.confirm');
+  assert.deepEqual(events.at(-1).context,{slot:['afternoon']});
+});
+
+test('single selections reject invalid writes and pass one-element arrays through to the host', () => {
+  const commands = JSON.parse(read('signup'));
+  commands[1].updateDataModel.value.slot = ['morning'];
+  const {c} = mount(...commands);
+  c.changeValue('signup','nickname','Lin');
+  c.changeValue('signup','agreed',true);
+  const events = [];
+  c.setActionListener(e => {
+    events.push(e);
+    DemoReplies.handle('m',e,c);
+  });
+  const version = c.version;
+  for (const value of [['missing'],['morning','afternoon'],['morning','morning'],'missing',[42]]) {
+    assert.ok(c.changeValue('signup','time',value).length);
+    assert.ok(c.apply({op:'updateData',surfaceId:'signup',path:'/slot',value}).length);
+    assert.deepEqual(c.resolve('signup','time','value'),['morning']);
+  }
+  assert.equal(c.version,version);
+  assert.equal(events.length,0);
+  c.press('signup','submit');
+  assert.deepEqual(events[0].context.slot,['morning']);
+  c.selectOption('signup','time',1);
+  c.press('signup','submit');
+  assert.deepEqual(events.at(-1).context.slot,['afternoon']);
+  assert.match(c.resolve('signup','status','text'),/已确认.*Lin.*下午/);
+});
+
+test('multiple selections allow clearing but reject duplicates and unknown options', () => {
+  const choice = {id:'root',component:'ChoicePicker',variant:'multipleSelection',
+    options:[{value:'a',label:'A'},{value:'b',label:'B'}],value:['a','a']};
+  const {c,events} = mount(components(choice));
+  assert.deepEqual(c.resolve('s','root','value'),['a']);
+  assert.ok(c.changeValue('s','root',['b','b']).length);
+  assert.ok(c.changeValue('s','root',['a','x']).length);
+  assert.ok(apply(c,components({...choice,value:['x']})).length);
+  assert.equal(events.length,0);
+  assert.deepEqual(c.changeValue('s','root',[]),[]);
+  assert.deepEqual(c.resolve('s','root','value'),[]);
+});
+
 test('streamed sign-up checks run on submit, re-evaluate after edits and never send the whole model', () => {
   const parser = new ChatContentParser();
   const text = reply('活动报名');

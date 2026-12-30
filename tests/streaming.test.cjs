@@ -19,6 +19,92 @@ function setup() {
   return { clock, controller, transport, requests, assistant: controller.messages[1], ChatController };
 }
 
+for (const operation of ['send', 'retry', 'regenerate']) {
+  test(operation + ' cannot dispatch across a synchronous session switch', () => {
+    const { controller, requests, assistant } = setup();
+    const original = controller.currentSessionId;
+    requests[0].callbacks.onComplete('first');
+    const second = controller.newSession();
+    controller.send('private');
+    requests[1].callbacks.onComplete('second');
+    controller.switchSession(original);
+    const event = operation === 'send' ? 'message.sent' : 'message.retry';
+    const subscription = controller.eventBus.on(event, () => {
+      subscription.unsubscribe();
+      controller.switchSession(second);
+      controller.send('continue');
+    });
+    if (operation === 'send') controller.send('one more');
+    else if (operation === 'retry') controller.retry(assistant.id);
+    else controller.regenerate();
+    assert.equal(requests.length, 3);
+    assert.deepEqual(requests[2].request.messages.map(m => m.content), ['private', 'second', 'continue']);
+    requests[2].callbacks.onComplete('ok');
+    assert.equal(controller.messages.at(-1).content, 'ok');
+    controller.switchSession(original);
+    assert.equal(controller.messages.at(-1).status, 'cancelled');
+  });
+}
+
+test('initial persistence and message listeners can stop a request before transport starts', () => {
+  for (const type of ['storage.error', 'message.sent']) {
+    const { controller, requests, clock } = setup();
+    controller.stop();
+    const store = controller.sessionManager.store;
+    const save = store.save;
+    if (type === 'storage.error') store.save = () => { throw new Error('unavailable'); };
+    controller.eventBus.on(type, () => { store.save = save; controller.stop(); });
+    controller.send('cancel');
+    assert.equal(requests.length, 1);
+    assert.equal(controller.isGenerating, false);
+    assert.equal(controller.messages.at(-1).status, 'cancelled');
+    assert.equal(clock.tasks.size, 0);
+  }
+});
+
+test('sent listeners cannot replace the wire snapshot or start a second send', () => {
+  const { controller, requests } = setup();
+  controller.stop();
+  let nested;
+  const subscription = controller.eventBus.on('message.sent', e => {
+    subscription.unsubscribe();
+    e.payload.attachments[0].name = 'changed';
+    controller.messages.at(-2).content = 'changed';
+    nested = controller.send('nested');
+  });
+  controller.sendWithAttachments('first', [{kind:'file', name:'original', uri:'sandbox:item'}]);
+  assert.equal(nested, false);
+  assert.equal(requests.length, 2);
+  assert.equal(requests[1].request.messages.at(-1).content, 'first');
+  assert.equal(requests[1].request.messages.at(-1).attachments[0].name, 'original');
+  requests[1].callbacks.onComplete('done');
+  assert.equal(controller.messages.some(m => m.isStreaming), false);
+});
+
+test('a cancellation listener cannot leave a stream running in a departing session', () => {
+  const { controller, requests } = setup();
+  let nested;
+  controller.eventBus.on('message.cancelled', () => { nested = controller.send('old'); });
+  controller.newSession();
+  assert.equal(nested, false);
+  assert.equal(controller.send('next'), true);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(requests[1].request.messages.map(m => m.content), ['next']);
+});
+
+test('stopping from a chunk listener leaves the next stream its own timer', () => {
+  const { controller, requests, clock } = setup();
+  const sub = controller.eventBus.on('message.chunk', () => {
+    sub.unsubscribe();
+    controller.stop();
+    controller.send('next');
+  });
+  requests[0].callbacks.onChunk('old');
+  requests[1].callbacks.onChunk('new');
+  clock.tick(50);
+  assert.equal(controller.messages.at(-1).content, 'new');
+});
+
 test('send reports acceptance and rejects busy, empty or disabled input', () => {
   const { controller, requests } = setup();
   assert.equal(controller.send('next'), false);
