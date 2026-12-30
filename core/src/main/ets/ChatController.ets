@@ -48,6 +48,8 @@ export class ChatController {
   @Trace isGenerating: boolean = false;
   @Trace inputEnabled: boolean = true;
   @Trace contentRevision: number = 0;
+  // Distinguish leaving and reopening the same session while a card request is pending.
+  @Trace sessionRevision: number = 0;
 
   private transport: ChatTransport;
   private currentTask: ChatTask | null = null;
@@ -219,6 +221,7 @@ export class ChatController {
   clear(): void {
     if (this.changingSession) { return; }
     this.stopForSessionChange();
+    this.sessionRevision++;
     this.messages = [];
     this.persistMessages();
   }
@@ -227,6 +230,7 @@ export class ChatController {
     if (this.changingSession) { return this.sessionId; }
     this.stopForSessionChange();
     const session = this.sessions.create(title);
+    this.sessionRevision++;
     this.sessionId = session.id;
     this.messages = session.messages;
     return session.id;
@@ -243,6 +247,7 @@ export class ChatController {
     if (!session) {
       return false;
     }
+    this.sessionRevision++;
     this.sessionId = session.id;
     this.messages = session.messages;
     return true;
@@ -261,6 +266,7 @@ export class ChatController {
     if (!current) {
       current = this.sessions.create();
     }
+    if (this.sessionId !== current.id) { this.sessionRevision++; }
     this.sessionId = current.id;
     this.messages = current.messages;
     return true;

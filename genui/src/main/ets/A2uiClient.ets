@@ -1,4 +1,4 @@
-import { A2uiAction, A2uiActionType } from './model/A2uiMessage';
+import { A2uiAction, A2uiActionType, ComponentCatalog } from './model/A2uiMessage';
 import { A2uiChecks } from './model/A2uiChecks';
 import { A2uiTextFormat } from './model/A2uiTextFormat';
 import { A2uiV09 } from './model/A2uiV09';
@@ -32,10 +32,10 @@ function validName(value: string | undefined): boolean {
 
 /** A2UI v0.9 子集。组件名和解析器来自同一份目录，提供给模型的指令由宿主选择。 */
 export class A2uiClient {
-  static capabilities(): A2uiCapabilities {
+  static capabilities(catalog?: ComponentCatalog): A2uiCapabilities {
     return {
       version: 'v0.9',
-      components: A2uiV09.componentNames(),
+      components: A2uiV09.componentNames().concat(catalog?.customNames() ?? []),
       commands: A2uiV09.commands(),
       checks: A2uiChecks.names(),
       formats: A2uiTextFormat.names()
@@ -43,12 +43,14 @@ export class A2uiClient {
   }
 
   // Catalog-driven instructions, following A2UIRender's PromptBuilder (Apache-2.0).
-  static instruction(events: string[] = []): string {
+  static instruction(events: string[] = [], components?: ComponentCatalog): string {
     if (events.length > 32 || events.some((name: string) =>
       typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_.-]{0,63}$/.test(name))) {
       throw new Error('Invalid event name in A2UI instructions');
     }
-    const catalog = A2uiClient.capabilities();
+    const catalog = A2uiClient.capabilities(components);
+    const extensions = components?.customNames().map((name: string) =>
+      name + '(' + components.allowedProps(name).join(', ') + ')') ?? [];
     const names = catalog.components.filter((name: string) => events.length > 0 || name !== 'Button');
     const actions = events.length === 0 ? '不要生成按钮。' :
       'Button 用 child 引用标签，action.event.name 只用 ' + events.join('、') +
@@ -58,6 +60,8 @@ export class A2uiClient {
       'version 为 ' + catalog.version + '，每行只含一种命令：' + catalog.commands.join('、') + '。同一围栏使用同一个 surfaceId。',
       '先用 updateComponents 声明 components，根 id 为 root，布局的 children 引用子 id。再用 updateDataModel 写入数据。',
       '只用这些组件：' + names.join('、') + '。属性用 {"path":"/字段名"} 绑定。' + actions,
+      'Modal 的 trigger 和 content 分别引用打开入口和弹窗内容的组件 id。确认操作放在弹窗内。' +
+        (extensions.length ? '自定义叶组件只用括号内属性：' + extensions.join('、') + '。' : ''),
       'Text.text 支持 ' + catalog.formats.join('、') + '。DateTimeInput 需打开 enableDate 或 enableTime，value 用 ISO 8601 字符串。',
       '校验用 checks 数组，每项含 condition 和 message。可用函数：' + catalog.checks.join('、') + '。禁止脚本和外部函数。',
       '```a2ui',

@@ -102,7 +102,7 @@ const TYPES: Map<string, string> = new Map<string, string>([
   ['Text', 'text'], ['Markdown', 'markdown'], ['Card', 'card'], ['Column', 'column'], ['Row', 'row'],
   ['Button', 'button'], ['TextField', 'input'], ['DateTimeInput', 'dateTime'], ['CheckBox', 'checkbox'], ['List', 'list'],
   ['Divider', 'divider'], ['Image', 'image'], ['Icon', 'icon'], ['Slider', 'slider'],
-  ['ChoicePicker', 'choicePicker'], ['Tabs', 'tabs'], ['Table', 'table']
+  ['ChoicePicker', 'choicePicker'], ['Tabs', 'tabs'], ['Table', 'table'], ['Modal', 'modal']
 ]);
 
 /** The mobile v0.9 catalog is mapped to native components only. */
@@ -117,7 +117,7 @@ export class A2uiV09 {
     return names;
   }
 
-  static decode(envelope: Record<string, Object>): CatalogCommand {
+  static decode(envelope: Record<string, Object>, custom: string[] = []): CatalogCommand {
     A2uiDataModel.validate(envelope);
     if (envelope['version'] !== 'v0.9') { throw new Error('Expected A2UI version v0.9'); }
     const keys = Object.keys(envelope).filter((key: string) => key !== 'version');
@@ -132,7 +132,8 @@ export class A2uiV09 {
       if (!Array.isArray(items) || items.length === 0 || items.length > 1024) {
         throw new Error('Expected 1 to 1024 components');
       }
-      command.nodes = (items as Object[]).map((item: Object): CatalogNode => A2uiV09.component(record(item, 'component')));
+      command.nodes = (items as Object[]).map((item: Object): CatalogNode =>
+        A2uiV09.component(record(item, 'component'), custom));
     } else if (name === 'updateDataModel') {
       const path = payload['path'] === undefined ? '/' : payload['path'];
       if (typeof path !== 'string' || payload['value'] === undefined) { throw new Error('Expected data path and value'); }
@@ -187,9 +188,10 @@ export class A2uiV09 {
     return options;
   }
 
-  private static component(item: Record<string, Object>): CatalogNode {
+  private static component(item: Record<string, Object>, custom: string[]): CatalogNode {
     const id = identifier(item['id']);
-    const type = TYPES.get(identifier(item['component']));
+    const name = identifier(item['component']);
+    const type = TYPES.get(name) ?? (custom.includes(name) ? name : undefined);
     if (!type) { throw new Error('Unsupported v0.9 component on ' + id); }
     const props: Record<string, Object> = {};
     const styles: Record<string, Object> = item['styles'] === undefined ? {} : record(item['styles'], 'styles');
@@ -208,6 +210,18 @@ export class A2uiV09 {
       bold: heading || weight === 'bold' || ((typeof weight === 'number' || typeof weight === 'string') && Number(weight) >= 600)
     };
     const node: CatalogNode = { id, type, children: [], props, style };
+    if (!TYPES.has(name)) {
+      for (const key of Object.keys(item)) {
+        if (!['id', 'component', 'styles'].includes(key)) {
+          A2uiV09.property(item[key]);
+          props[key] = item[key];
+        }
+      }
+    }
+    if (type === 'modal') {
+      node.children = [identifier(item['trigger']), identifier(item['content'])];
+      if (node.children[0] === node.children[1]) { throw new Error('Modal trigger cannot be its content'); }
+    }
     if (item['checks'] !== undefined) {
       if (!['input', 'dateTime', 'slider', 'checkbox', 'choicePicker', 'button'].includes(type)) {
         throw new Error('Unexpected checks on ' + id);

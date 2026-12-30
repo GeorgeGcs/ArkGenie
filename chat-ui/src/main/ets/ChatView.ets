@@ -1,4 +1,5 @@
 import { ChatCardCache } from './components/ChatCardCache';
+import { ComponentCatalog } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './components/AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from './theme/ChatTheme';
@@ -11,6 +12,7 @@ import { MessageReference, ToolCallItem } from './components/MessageBubble';
 export struct ChatView {
   @Require @Param controller: ChatController;
   @Param enableCards: boolean = false;
+  @Param cardCatalog: ComponentCatalog | undefined = undefined;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
   @Event onCardAction: CardActionHandler = () => {};
@@ -67,6 +69,7 @@ export struct ChatView {
           controller: this.controller,
           cardCache: this.cardCache,
           enableCards: this.enableCards,
+          cardCatalog: this.cardCatalog,
           allowCardImage: this.allowCardImage,
           markdownBuilder: this.markdownBuilder,
           onCardAction: this.onCardAction,

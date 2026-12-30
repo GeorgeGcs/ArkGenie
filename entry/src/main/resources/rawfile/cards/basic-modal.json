@@ -1,0 +1,35 @@
+[
+  {
+    "version": "v0.9",
+    "createSurface": {
+      "surfaceId": "trip",
+      "catalogId": "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "trip",
+      "components": [
+        {"id":"root","component":"Column","children":["title","status","review"]},
+        {"id":"title","component":"Text","text":"武汉 → 长沙南","variant":"h3"},
+        {"id":"status","component":"Text","text":{"path":"/status"}},
+        {"id":"review","component":"Modal","trigger":"open","content":"details"},
+        {"id":"open","component":"Text","text":"查看行程详情"},
+        {"id":"details","component":"Column","children":["heading","depart","confirm"]},
+        {"id":"heading","component":"Text","text":"核对出发时间","variant":"h3"},
+        {"id":"depart","component":"Text","text":{"path":"/time"}},
+        {"id":"confirm","component":"Button","child":"label","action":{"event":{"name":"trip.confirm","context":{"time":{"path":"/time"}}}}},
+        {"id":"label","component":"Text","text":"确认行程"}
+      ]
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {
+      "surfaceId": "trip",
+      "path": "/",
+      "value": {"time":"周六 10:05","status":"待确认"}
+    }
+  }
+]

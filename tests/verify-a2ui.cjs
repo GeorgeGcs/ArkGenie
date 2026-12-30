@@ -10,8 +10,7 @@ if (!root) throw new Error('Usage: node tests/verify-a2ui.cjs <A2UI checkout>');
 const dir = path.join(root,'catalogs/basic/v0_9/examples');
 const excluded = new Map([
   ['advanced-form-validator',/Unsupported check function/],
-  ['modal',/Unsupported v0.9 component on modal-comp/],
-  ['movie-card',/Unsupported v0.9 component on trailer-modal/],
+  ['movie-card',/Unsupported v0.9 component on trailer-video/],
   ['native-grid',/Unsupported v0.9 component on grid-container/],
   ['podcast-episode',/Unsupported v0.9 component on audio-player/]
 ]);
@@ -51,7 +50,13 @@ for (const file of files) {
   examples.set(name,{c,id,read:(key,scope='')=>c.resolve(id,key,'text',scope)});
 }
 
-assert.equal(examples.size,39);
+assert.equal(examples.size,40);
+const modal=examples.get('modal');
+assert.equal(modal.c.openModal(modal.id,'modal-comp'),true);
+assert.equal(modal.c.modalContent(modal.id).node.id,'modal-content');
+modal.c.dismissModal(modal.id);
+assert.equal(modal.c.modalContent(modal.id),undefined);
+assert.equal(actions.length,0);
 const {c,id}=examples.get('login-form');
 assert.equal(c.resolve(id,'password-field','obscured'),true);
 assert.equal(c.validationError(id,'email-field'),'Email is required');

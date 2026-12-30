@@ -1,6 +1,6 @@
 import { LengthMetrics } from '@kit.ArkUI';
 import { A2uiDateTime } from './model/A2uiDateTime';
-import { A2uiActionType } from './model/A2uiMessage';
+import { A2uiActionType, A2uiComponentContext } from './model/A2uiMessage';
 import { A2uiChoices, A2uiOption } from './model/A2uiChoices';
 import { A2uiInstance } from './model/A2uiLayout';
 import { A2uiRendererController } from './A2uiRendererController';
@@ -78,6 +78,18 @@ struct A2uiTimeField {
 }
 
 @ComponentV2
+struct CustomLeaf {
+  @Require @Param renderer: WrappedBuilder<[A2uiComponentContext]>;
+  @Require @Param context: A2uiComponentContext;
+
+  build() {
+    Column() {
+      this.renderer.builder(this.context)
+    }.width('100%')
+  }
+}
+
+@ComponentV2
 export struct A2uiSurfaceView {
   @Require @Param controller: A2uiRendererController;
   @Require @Param surfaceId: string;
@@ -88,9 +100,32 @@ export struct A2uiSurfaceView {
   @Local private generation: number = 0;
   private instanceIds: WeakMap<A2uiInstance, number> = new WeakMap();
   private nextId: number = 0;
+  private mounted?: A2uiRendererController;
+  private mountedId: string = '';
+
+  aboutToAppear(): void {
+    this.mount();
+  }
+
+  private mount(): void {
+    this.mounted = this.controller;
+    this.mountedId = this.surfaceId;
+  }
+
+  aboutToDisappear(): void {
+    this.unmount();
+  }
+
+  private unmount(): void {
+    this.mounted?.dismissModal(this.mountedId);
+    this.mounted?.cancelSubmit(this.mountedId);
+    this.mounted = undefined;
+  }
 
   @Monitor('controller', 'surfaceId')
   changeSurface(): void {
+    this.unmount();
+    this.mount();
     this.generation++;
   }
 
@@ -98,6 +133,42 @@ export struct A2uiSurfaceView {
   get roots(): A2uiInstance[] {
     const version = this.controller.version;
     return this.controller.roots(this.surfaceId);
+  }
+
+  @Computed
+  get openContent(): A2uiInstance[] {
+    const content = this.controller.modalContent(this.surfaceId);
+    return content ? [content] : [];
+  }
+
+  // Adapted from AGenUI ModalComponent (Apache-2.0) with ArkUI's cover lifecycle.
+  @LocalBuilder
+  dialog(): void {
+    Stack() {
+      Column().width('100%').height('100%').backgroundColor('#80000000')
+        .onClick(() => this.controller.dismissModal(this.surfaceId))
+      Column({ space: 8 }) {
+        Row() {
+          Blank()
+          Button({ type: ButtonType.Circle }) {
+            SymbolGlyph($r('sys.symbol.xmark')).fontSize(14).fontColor(['#454C57'])
+          }
+          .width(34).height(34).backgroundColor('#F1F3F6').accessibilityText('关闭弹窗')
+          .onClick(() => this.controller.dismissModal(this.surfaceId))
+        }.width('100%')
+        Scroll() {
+          Column() {
+            ForEach(this.openContent, (content: A2uiInstance) => {
+              this.renderNode(content)
+            }, (content: A2uiInstance) => this.childKey(content))
+          }.width('100%').alignItems(HorizontalAlign.Start)
+          .enabled(!this.controller.isSubmitting(this.surfaceId))
+        }.width('100%').constraintSize({ maxHeight: '82%' }).scrollBar(BarState.Auto)
+      }
+      .width('90%').constraintSize({ maxWidth: 460, maxHeight: '88%' })
+      .padding({ left: 20, right: 20, top: 14, bottom: 22 })
+      .backgroundColor(Color.White).borderRadius(24)
+    }.width('100%').height('100%')
   }
 
   @Builder
@@ -129,11 +200,32 @@ export struct A2uiSurfaceView {
     }
     .alignItems(HorizontalAlign.Start)
     .width('100%')
+    .enabled(!this.controller.isSubmitting(this.surfaceId))
+    .bindContentCover(this.openContent.length > 0, this.dialog(), {
+      modalTransition: ModalTransition.NONE,
+      backgroundColor: Color.Transparent,
+      onWillDismiss: (action: DismissContentCoverAction) => {
+        this.controller.dismissModal(this.surfaceId);
+        action.dismiss();
+      }
+    })
   }
 
   @Builder
-  renderNode(item: A2uiInstance): void {
-    if (item.node.type === 'markdown') {
+  renderNode(item: A2uiInstance, triggerFor?: A2uiInstance): void {
+    if (item.node.type === 'modal') {
+      if (item.children.length === 2) {
+        if (item.children[0].node.type === 'button') {
+          this.renderNode(item.children[0], item)
+        } else {
+          Column() {
+            this.renderNode(item.children[0])
+          }.width('100%').onClick(() => {
+            this.controller.openModal(this.surfaceId, item.node.id, item.scope);
+          })
+        }
+      }
+    } else if (item.node.type === 'markdown') {
       ForEach([this.label(item)], (content: string) => {
         this.markdownBuilder(content)
       }, (content: string) => content)
@@ -160,7 +252,14 @@ export struct A2uiSurfaceView {
         .width('100%')
     } else if (item.node.type === 'button') {
       Button({ type: ButtonType.Normal }) {
-        if (item.children.length > 0 && item.children[0].node.type !== 'text') {
+        if (this.controller.isSubmitting(this.surfaceId, item.node.id, item.scope)) {
+          Row({ space: 8 }) {
+            LoadingProgress().width(18).height(18).color(Color.White)
+            Text('提交中…').fontColor(Color.White).fontSize(15)
+          }
+        } else if (this.controller.submitError(this.surfaceId, item.node.id, item.scope)) {
+          Text('重新提交').fontColor(item.children[0]?.node.style?.color ?? Color.White).fontSize(15)
+        } else if (item.children.length > 0 && item.children[0].node.type !== 'text') {
           this.renderNode(item.children[0])
         } else {
           Text(item.children.length ? this.label(item.children[0]) :
@@ -176,8 +275,19 @@ export struct A2uiSurfaceView {
       .width('100%')
       .borderRadius(item.node.style?.radius ?? 14)
       .backgroundColor(item.node.style?.background ?? '#0A59F7')
-      .enabled(item.node.props.get('enabled') === undefined || this.prop(item, 'enabled') === true)
-      .onClick(() => this.controller.press(this.surfaceId, item.node.id, item.scope))
+      .enabled(!this.controller.isSubmitting(this.surfaceId) &&
+        (item.node.props.get('enabled') === undefined || this.prop(item, 'enabled') === true))
+      .onClick(() => {
+        if (triggerFor) {
+          this.controller.openModal(this.surfaceId, triggerFor.node.id, triggerFor.scope);
+        } else {
+          this.controller.press(this.surfaceId, item.node.id, item.scope);
+        }
+      })
+      if (this.controller.submitError(this.surfaceId, item.node.id, item.scope)) {
+        Text(this.controller.submitError(this.surfaceId, item.node.id, item.scope))
+          .fontSize(13).fontColor('#B42121').width('100%')
+      }
       this.validationHint(item)
     } else if (item.node.type === 'buttonGroup' || item.node.type === 'row') {
       Row({ space: item.node.style?.gap ?? this.boundedValue(item, 'gap', 8, 48) }) {
@@ -303,6 +413,13 @@ export struct A2uiSurfaceView {
         .onClick(() => this.controller.emitAction({
           type: A2uiActionType.CHANGE, surfaceId: this.surfaceId, componentId: item.node.id, name: 'date'
         }))
+    } else if (this.controller.catalog.getBuilder(item.node.type)?.builder) {
+      ForEach([this.controller.version], (_version: number) => {
+        CustomLeaf({
+          renderer: this.controller.catalog.getBuilder(item.node.type)?.builder as WrappedBuilder<[A2uiComponentContext]>,
+          context: this.controller.componentContext(this.surfaceId, item)
+        })
+      }, (revision: number) => String(revision))
     } else {
       Text('不支持的组件 ' + item.node.type).fontSize(12).fontColor('#8A9199')
     }

@@ -1,5 +1,5 @@
 import { ChatMessage, MessageContentType, MessageRole, MessageStatus } from '@arkgenie/core';
-import { A2uiAction, A2uiRendererController, A2uiSurfaceView } from '@arkgenie/genui';
+import { A2uiAction, A2uiRendererController, A2uiSurfaceView, ComponentCatalog } from '@arkgenie/genui';
 import { ChatTheme } from '../theme/ChatTheme';
 import { ChatCardCache } from './ChatCardCache';
 import { ChatContentPart } from './ChatContentParser';
@@ -83,6 +83,7 @@ export struct AssistantContent {
   @Require @Param message: ChatMessage;
   @Require @Param theme: ChatTheme;
   @Param enableCards: boolean = false;
+  @Param cardCatalog: ComponentCatalog | undefined = undefined;
   @Param cardCache: ChatCardCache = new ChatCardCache();
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
@@ -96,6 +97,9 @@ export struct AssistantContent {
 
   aboutToDisappear(): void {
     this.detach();
+    for (const segment of this.segments) {
+      segment.part.controller?.setActionGuard(() => false);
+    }
   }
 
   private detach(): void {
@@ -104,7 +108,7 @@ export struct AssistantContent {
     }
   }
 
-  @Monitor('message', 'message.generation', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache')
+  @Monitor('message', 'message.generation', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache', 'cardCatalog')
   refresh(): void {
     this.detach();
     if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
@@ -112,13 +116,14 @@ export struct AssistantContent {
       return;
     }
     const id = this.message.id;
-    const parser = this.cardCache.get(this.message);
+    const parser = this.cardCache.get(this.message, this.cardCatalog);
     const parts = parser.update(this.message.content, this.message.isStreaming,
       this.message.contentType === MessageContentType.CARD);
     const previous = this.segments;
     this.segments = parts.map((item: ChatContentPart, index: number): MessageSegment => {
       const controller = item.controller;
       if (controller && item.ready) {
+        controller.setActionGuard(() => true);
         controller.setActionListener((action: A2uiAction) => this.onCardAction(id, action, controller));
       }
       const segment = previous[index];

@@ -68,6 +68,7 @@ OpenAI 兼容 Provider 按工具调用 `index` 聚合交错分片。`streaming` 
 | 参数 | 默认值 | 用法 |
 | --- | --- | --- |
 | `enableCards` | `false` | 在助手回复中识别 `a2ui` 围栏和 `MessageContentType.CARD` |
+| `cardCatalog` | `undefined` | 传入已注册[自定义叶组件](./a2ui.md#自定义叶组件)的 `ComponentCatalog`，默认只使用内置组件 |
 | `onCardAction` | 空回调 | 接收 `(messageId, action, controller)`，用本次回调的控制器更新卡片 |
 | `allowCardImage` | 全部拒绝 | 为 `Image` 组件审核 HTTPS 地址 |
 | `markdownBuilder` | `nativeMarkdown` | 同时用于助手正文和卡片中的 Markdown |
@@ -152,7 +153,10 @@ ChatView({ controller: this.controller, markdownBuilder: rich, enableCards: true
 
 ## GenUI
 
-- `A2uiClient.capabilities()` 返回支持的组件、命令、校验和格式化函数。`instruction(events)` 生成可选的模型指令。`actionMessage(action)` 编码已确认的按钮事件。详见[表单校验和事件](./a2ui.md#表单校验和事件)。
+- `A2uiClient.capabilities(catalog?)` 返回支持的组件、命令、校验和格式化函数。`instruction(events, catalog?)` 生成可选的模型指令。`actionMessage(action)` 编码按钮事件。详见[表单校验和事件](./a2ui.md#表单校验和事件)。
+- `ComponentCatalog.registerComponent(type, builder, allowedProps)` 注册宿主提供的 ArkUI 叶组件。传入同一个目录给 `ChatView.cardCatalog`、`new ChatContentParser(catalog)` 或 `new A2uiRendererController(catalog)`。
+- `A2uiRendererController` 用 `openModal` 和 `dismissModal` 打开、关闭弹窗。`submit` 接收宿主的异步处理函数，`isSubmitting`、`submitError` 和 `cancelSubmit` 分别用于读取状态、查看错误和丢弃回调。参见[确认与异步提交](./a2ui.md#确认与异步提交)。
+- `A2uiCardStream` 逐段接收单张卡片的 JSON 或 JSONL，`end()` 成功后可读取 `controller`、`surfaceId` 和 `deleted`。
 - `A2uiStream` 对分片文本分帧，`A2uiParser` / `A2uiValidator` 解析并校验消息。
 - `ChatContentParser` 由 `chat-ui` 导出，拆分对话中的 Markdown 和卡片。用法和限制见 [消息格式](./a2ui.md)。
 - `A2uiSurfaceStore`：应用 Surface 增量操作。

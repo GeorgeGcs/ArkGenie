@@ -2,13 +2,13 @@
 
 HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown、数学公式和可交互的 ArkUI 卡片。
 
-**[下载 1.1.1](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例) · [构建发行包](#构建发行包)
+**[下载 1.2.0](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [卡片调试](#卡片调试) · [运行示例](#运行示例)
 
 | 示例首页 | Markdown | 生成式 UI |
 | :---: | :---: | :---: |
 | [![首页按 Markdown 和生成式 UI 展示八个示例](docs/images/gallery.jpeg)](docs/images/gallery.jpeg) | [![表格、任务项、数学公式和 TypeScript 语法高亮](docs/images/markdown-rich.jpeg)](docs/images/markdown-rich.jpeg) | [![在一条回复中勾选徒步装备和切换车次](docs/images/chat-cards.jpeg)](docs/images/chat-cards.jpeg) |
 
-截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。[下载示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-Demo-unsigned.hap)即可离线体验全部 8 个示例，也可以[从源码运行](#运行示例)。
+截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。[下载示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-Demo-unsigned.hap)即可离线体验 8 个示例和卡片调试页，也可以[从源码运行](#运行示例)。
 
 ## Markdown
 
@@ -20,7 +20,15 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 ## 动态生成 UI
 
-模型或服务端用 JSON 描述组件和数据，ArkGenie 在本机渲染。以[活动报名](entry/src/main/resources/rawfile/cards/signup.json)为例，空表单会提示填写昵称。选好场次、勾选说明后，宿主收到按钮事件，在原卡片里回显报名结果。
+在「高铁车次」中点「换一班」，从 08:10 换到 10:05。打开「核对行程」，勾选「模拟首次提交失败」再确认。重新提交成功后，弹窗关闭，出发时间写回原卡片。示例使用本地数据，不会订票。
+
+| 核对行程 | 超时后重试 | 确认结果 |
+| :---: | :---: | :---: |
+| [![弹窗显示 10:05 出发的高铁和二等座票价](docs/images/journey-modal.jpeg)](docs/images/journey-modal.jpeg) | [![模拟超时后保留车次并显示重新提交](docs/images/journey-retry.jpeg)](docs/images/journey-retry.jpeg) | [![确认后回到原卡片，显示已选出发时间](docs/images/journey-success.jpeg)](docs/images/journey-success.jpeg) |
+
+[基础弹窗](entry/src/main/resources/rawfile/cards/basic-modal.json)只用 A2UI Basic 组件。[车次卡片](entry/src/main/resources/rawfile/cards/journey.json)的座席和票价由宿主注册的 [`FareBadge`](entry/src/main/ets/pages/DemoCatalog.ets) 渲染。提交时，宿主决定发往哪个服务以及回写哪些字段。参见[确认与异步提交](docs/guide/a2ui.md#确认与异步提交)。
+
+[活动报名](entry/src/main/resources/rawfile/cards/signup.json)展示表单校验。空表单会提示填写昵称。选好场次、勾选说明后，宿主收到按钮事件，在原卡片里显示报名结果。
 
 | 提交前校验 | 选择后回写 | 时间选择 |
 | :---: | :---: | :---: |
@@ -34,19 +42,27 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 同一条回复可以有多张独立的卡片。查看[本地 SSE 双卡片](docs/images/sse-cards.jpeg)或[车次选择结果](docs/images/train.jpeg)。
 
+## 卡片调试
+
+点首页「生成式 UI」右侧的「卡片调试」。选择模板，点「编辑源码」修改 JSON 或 JSONL，再点「应用并预览」。可以直接操作卡片，查看最近 20 条事件的名称和组件 ID。源码有误时可回到上次有效预览。
+
+| 编辑源码 | 操作卡片 | 查看提交事件 |
+| :---: | :---: | :---: |
+| [![编辑预约卡片的 A2UI 源码](docs/images/playground-source.jpeg)](docs/images/playground-source.jpeg) | [![选中下午并查看交互事件](docs/images/playground-events.jpeg)](docs/images/playground-events.jpeg) | [![车次变更和确认事件](docs/images/playground-journey.jpeg)](docs/images/playground-journey.jpeg) |
+
 ## 下载发行包
 
-**ArkGenie 1.1.1** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.1)
+**ArkGenie 1.2.0** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.2.0)
 
-1.1.1 修复会话切换、重新生成和表单局部更新时的状态问题。原生 Markdown 可增量读取长代码块。接入 A2UI Basic 时可直接使用[预约示例](entry/src/main/resources/rawfile/cards/basic.json)，样式扩展见[组件目录](docs/guide/a2ui.md)。
+1.2.0 新增弹窗、异步提交、自定义叶组件和卡片调试页。继续使用 1.1 系列时，可下载 [1.1.1 修复版](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.1)，包含会话、表单和流式代码块修复。详见[更新记录](CHANGELOG.md)。
 
 | 文件 | 用途 | 下载 |
 | --- | --- | --- |
-| `ArkGenie-1.1.1-HAR.zip` | 四个编译好的 HAR、两套接入配置和示例数据 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-HAR.zip) |
-| `ArkGenie-1.1.1-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-Demo-unsigned.hap) |
-| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/SHA256SUMS) |
+| `ArkGenie-1.2.0-HAR.zip` | 四个编译好的 HAR、两套接入配置和示例数据 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-HAR.zip) |
+| `ArkGenie-1.2.0-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-Demo-unsigned.hap) |
+| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/SHA256SUMS) |
 
-接入已有工程请下载 `ArkGenie-1.1.1-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
+接入已有工程请下载 `ArkGenie-1.2.0-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
 
 ## 组件模块
 
@@ -169,7 +185,7 @@ const controller = new ChatController(provider, '请用中文回答。');
 - 默认会话存储为内存。`PreferencesSessionStore` 提供本地持久化，宿主也可实现 `SessionStore`。
 - 语音、附件、引用和反馈提供 UI 事件接口。录音、文件选择、上传及业务处理由宿主接入。
 - `enableCards` 默认关闭。打开后，助手回复可以混排 Markdown 和多个 `a2ui` 代码块。每个代码块独立维护组件和数据，解析失败时显示原文。参见 [生成式 UI](docs/guide/a2ui.md)。
-- 卡片支持 17 种 v0.9 组件，包括列表模板、表单、页签、日期时间和选择器。`A2uiClient` 可以生成模型指令并编码按钮事件。`onCardAction` 将动作交给宿主，库不执行远端脚本，也不会自动发起业务请求。
+- 卡片内置 18 种组件，包含 v0.9 Basic 子集和扩展。应用可[注册自定义叶组件](docs/guide/a2ui.md#自定义叶组件)。`A2uiClient` 可以生成模型指令并编码按钮事件。`onCardAction` 将动作交给宿主，库不执行远端脚本，也不会自动发起业务请求。
 
 ## 构建发行包
 

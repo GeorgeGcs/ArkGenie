@@ -46,6 +46,7 @@ export class A2uiLayout {
   private lengths: number[] = [];
   private inputs: Map<string, A2uiInstance> = new Map();
   private buttons: Map<string, A2uiInstance> = new Map();
+  private modals: Map<string, A2uiInstance> = new Map();
   private hasBoundInputs: boolean = false;
 
   constructor(surface: A2uiSurface) {
@@ -82,6 +83,7 @@ export class A2uiLayout {
         items[i] = old;
         if (this.inputs.has(key)) { this.inputs.set(key, old); }
         if (this.buttons.has(key)) { this.buttons.set(key, old); }
+        if (this.modals.has(key)) { this.modals.set(key, old); }
       } else {
         const field = previous.inputs.get(key) ?? previous.buttons.get(key);
         if (field && field.node === item.node) {
@@ -99,6 +101,9 @@ export class A2uiLayout {
     for (const item of this.buttons.values()) {
       if (item.scope && reset(item.scope)) { return true; }
     }
+    for (const item of this.modals.values()) {
+      if (item.scope && reset(item.scope)) { return true; }
+    }
     return false;
   }
 
@@ -112,6 +117,10 @@ export class A2uiLayout {
 
   button(id: string, scope: string): A2uiInstance | undefined {
     return this.buttons.get(scope.length + ':' + scope + id);
+  }
+
+  modal(id: string, scope: string): A2uiInstance | undefined {
+    return this.modals.get(scope.length + ':' + scope + id);
   }
 
   hasButton(id: string, scope: string): boolean {
@@ -192,6 +201,7 @@ export class A2uiLayout {
       this.inputs.set(scope.length + ':' + scope + id, instance);
     }
     if (node.type === 'button') { this.buttons.set(scope.length + ':' + scope + id, instance); }
+    if (node.type === 'modal') { this.modals.set(scope.length + ':' + scope + id, instance); }
     result.push(instance);
   }
 }

@@ -28,6 +28,8 @@ Markdown 用例覆盖行内样式、链接目标、匹配长度不同的代码�
 
 ## Markdown 与卡片
 
+`card-actions.test.cjs` 覆盖弹窗引用、列表项作用域、注册属性、提交来源、并发拦截和迟到响应。`playground.test.cjs` 对照聊天和独立预览的分片结果，并验证模板草稿、事件记录、换班与超时重试。
+
 `markdown-table.test.cjs` 对比逐字符输入和一次解析的结果，覆盖表格分隔行、行内代码、转义、任务列表和容量限制。`card-stream.test.cjs` 覆盖 JSON 分片、围栏闭合、中途取消、同一回复多卡片和示例事件。`agenui.test.cjs` 覆盖 v0.9 组件图、模板路径、选择器、格式化、局部更新和事件参数。
 
 如需验证 [AGenUI 示例](https://github.com/AGenUI/AGenUI/tree/66333730bdd934694caa99bc3c42fa0796438bf7)，在仓库外检出该版本，然后在 ArkGenie 根目录运行以下命令。
@@ -36,7 +38,7 @@ Markdown 用例覆盖行内样式、链接目标、匹配长度不同的代码�
 node tests/verify-agenui.cjs ../AGenUI
 ```
 
-脚本从 `samples/protocols` 读取 12 个场景，从 Playground 读取 16 个组件示例，另检查数据先到、输入框和复选框同步 3 个交互样例。它会解析分片、展开组件树、读取属性并触发本地事件。界面布局和触摸操作可在模拟器中按[快速开始](../docs/guide/quick-start.md)复测。
+脚本从 `samples/protocols` 读取 12 个场景，从 Playground 读取 17 个组件示例，另检查数据先到、输入框和复选框同步 3 个交互样例。它会解析分片、展开组件树、读取属性、开关弹窗并触发本地事件。界面布局和触摸操作可在模拟器中按[快速开始](../docs/guide/quick-start.md)复测。
 
 `markdown-preview.test.cjs` 覆盖临时补齐、取消后恢复、链接边界、标题、分隔线、算式和删除线。`form.test.cjs` 验证表单提示、嵌套列表、事件和模型指令。`card-time.test.cjs` 验证日期范围、分钟精度、时区、模板与格式化。
 
@@ -51,7 +53,7 @@ node -e "require('fs').mkdirSync('build',{recursive:true})"
 node tests/verify-a2ui.cjs ../a2ui > build/actions.json
 ```
 
-脚本逐份检查 v0.9 Basic 目录。39 份示例可分片解析、展开组件树并读取绑定。另有 5 份明确校验拒绝原因，涉及自定义正则、`Modal`、自定义原生网格和音视频组件。额外检查登录校验、按钮上下文、列表定价、活动日期、航班时间和邀请函更新。这个统计只覆盖协议与本地交互，未逐个比对系统界面。
+脚本逐份检查 v0.9 Basic 目录。40 份示例可分片解析、展开组件树并读取绑定。另有 4 份明确校验拒绝原因，涉及自定义正则、自定义原生网格和音视频组件。额外检查弹窗打开与关闭、登录校验、按钮上下文、列表定价、活动日期、航班时间和邀请函更新。这个统计只覆盖协议与本地交互，未逐个比对系统界面。
 
 可在安装了 `jsonschema[format]` 的 Python 环境中用官方 Schema 校验上述事件。
 

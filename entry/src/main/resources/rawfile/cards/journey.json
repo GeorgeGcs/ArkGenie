@@ -1,0 +1,53 @@
+[
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "journey",
+      "components": [
+        {"id":"root","component":"Card","child":"body","styles":{"background-color":"#FFFFFF","padding":"36px","border-radius":"36px"}},
+        {"id":"body","component":"Column","children":["route","line","fare","status","actions"],"styles":{"gap":"24px"}},
+        {"id":"route","component":"Column","children":["caption","times","cities"],"styles":{"gap":"12px"}},
+        {"id":"caption","component":"Text","text":{"path":"/caption"},"variant":"caption","styles":{"color":"#53657C"}},
+        {"id":"times","component":"Row","children":["depart","arrow","arrive"],"align":"center","styles":{"gap":"4px"}},
+        {"id":"depart","component":"Text","text":{"path":"/depart"},"variant":"h2","weight":2,"styles":{"font-size":"54px"}},
+        {"id":"arrow","component":"Icon","name":"arrow-right","styles":{"color":"#1765E9"}},
+        {"id":"arrive","component":"Text","text":{"path":"/arrive"},"variant":"h2","weight":2,"styles":{"font-size":"54px","text-align":"right"}},
+        {"id":"cities","component":"Row","children":["from","to"]},
+        {"id":"from","component":"Text","text":"武汉"},
+        {"id":"to","component":"Text","text":"长沙南","styles":{"text-align":"right"}},
+        {"id":"line","component":"Divider"},
+        {"id":"fare","component":"FareBadge","seat":"二等座","price":{"path":"/price"}},
+        {"id":"status","component":"Text","text":{"path":"/status"},"styles":{"color":"#1765E9","font-size":"26px"}},
+        {"id":"actions","component":"Row","children":["next","review"]},
+        {"id":"next","component":"Button","child":"nextText","action":{"functionCall":{"call":"journey.next","args":{"current":{"path":"/depart"}}}},"styles":{"background-color":"#EAF2FF"}},
+        {"id":"nextText","component":"Text","text":"换一班","styles":{"color":"#1765E9"}},
+        {"id":"review","component":"Modal","trigger":"open","content":"details"},
+        {"id":"open","component":"Button","child":"openText","enabled":{"path":"/canConfirm"},"action":{"event":{"name":"journey.review"}},"styles":{"background-color":"#1765E9"}},
+        {"id":"openText","component":"Text","text":{"path":"/reviewLabel"}},
+        {"id":"details","component":"Column","children":["title","route","fare","hint","simulate","confirm"],"styles":{"gap":"26px"}},
+        {"id":"title","component":"Text","text":"核对行程","variant":"h2"},
+        {"id":"hint","component":"Text","text":"仅保存本次选择，不会下单或付款。","styles":{"font-size":"26px","color":"#636D7A"}},
+        {"id":"simulate","component":"CheckBox","label":"模拟首次提交失败","value":{"path":"/simulate"}},
+        {"id":"confirm","component":"Button","child":"confirmText","enabled":{"path":"/canConfirm"},"action":{"event":{"name":"journey.confirm","context":{"time":{"path":"/depart"},"simulate":{"path":"/simulate"}}}},"styles":{"background-color":"#1765E9"}},
+        {"id":"confirmText","component":"Text","text":"确认行程"}
+      ]
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {
+      "surfaceId": "journey",
+      "path": "/",
+      "value": {
+        "depart": "08:10",
+        "arrive": "09:35",
+        "caption": "周六出发   ·   1 小时 25 分钟",
+        "status": "第 1 班，共 2 班",
+        "reviewLabel": "核对行程",
+        "canConfirm": true,
+        "simulate": false,
+        "price": 164.5
+      }
+    }
+  }
+]
