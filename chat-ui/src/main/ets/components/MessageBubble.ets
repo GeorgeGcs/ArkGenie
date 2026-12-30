@@ -1,7 +1,7 @@
 /** 引用和工具调用数据由宿主按消息 ID 提供。 */
 
 import { ChatCardCache } from './ChatCardCache';
-import { ComponentCatalog } from '@arkgenie/genui';
+import { ComponentCatalog, A2uiMediaPolicy, A2uiPlayback } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, AssistantContent } from './AssistantContent';
 import { Attachment, ChatMessage, MessageStatus } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
@@ -23,8 +23,12 @@ export struct MessageBubble {
   @Require @Param message: ChatMessage;
   @Param enableCards: boolean = false;
   @Param cardCatalog: ComponentCatalog | undefined = undefined;
+  @Param allowMedia: A2uiMediaPolicy = () => false;
+  @Param playback: A2uiPlayback = new A2uiPlayback();
+  @Param allowMarkdownImage: (url: string) => boolean = () => false;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
+  @Event onMarkdownCopy: (messageId: string, kind: string, text: string) => void = () => {};
   @Event onCardAction: CardActionHandler = () => {};
   @Param cardCache: ChatCardCache = new ChatCardCache();
   @Param theme: ChatTheme = ChatTheme.default();
@@ -70,9 +74,17 @@ export struct MessageBubble {
             enableCards: this.enableCards,
             cardCatalog: this.cardCatalog,
             cardCache: this.cardCache,
+            allowMarkdownImage: this.allowMarkdownImage,
             allowCardImage: this.allowCardImage,
+            allowMedia: this.allowMedia, playback: this.playback,
             onCardAction: this.onCardAction,
             markdownBuilder: this.markdownBuilder,
+            citationCount: this.references.length,
+            onCopied: (kind: string, text: string) => this.onMarkdownCopy(this.message.id, kind, text),
+            onCitation: (index: number) => {
+              const reference = this.references[index - 1];
+              if (reference) { this.onQuote(this.message.id, reference); }
+            },
             onLink: (url: string) => this.onLink(this.message.id, url)
           })
           if (this.message.status === MessageStatus.STREAMING) {
@@ -108,9 +120,9 @@ export struct MessageBubble {
             Text('参考来源')
               .fontSize(11)
               .fontColor(this.theme.hintTextColor)
-            ForEach(this.references, (reference: MessageReference) => {
+            ForEach(this.references, (reference: MessageReference, index: number) => {
               Row({ space: 5 }) {
-                Text('引用')
+                Text('[' + (index + 1) + ']')
                   .fontSize(11)
                   .fontColor(this.theme.controlColor)
                 Text(reference.title)

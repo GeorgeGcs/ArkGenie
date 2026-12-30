@@ -25,3 +25,4 @@ export { A2uiStream } from './src/main/ets/model/A2uiStream';
 export { A2uiCardStream } from './src/main/ets/A2uiCardStream';
 export { A2uiStyle, A2uiInsets } from './src/main/ets/model/A2uiV09';
 export { JsonPointer, A2uiBinding } from './src/main/ets/model/JsonPointer';
+export { A2uiPlayback, A2uiMediaPolicy, A2uiLocalMedia } from './src/main/ets/model/A2uiPlayback';

@@ -19,7 +19,9 @@ export class DemoConfig {
     if (DemoConfig.useMock || DemoConfig.apiKey.trim().length === 0) {
       const read = (name: string): string => DemoConfig.readCard(context, name);
       const replies = new DemoReplies(read('packing'), read('train'), read('route'), read('signup'),
-        read('schedule'), read('journey'));
+        read('schedule'), read('journey'), {
+          form: read('advanced-form'), grid: read('native-grid'), movie: read('movie'), podcast: read('podcast')
+        });
       return new MockTransport(30, (request: ChatRequest) => replies.reply(request));
     }
     return new OpenAiCompatibleProvider({

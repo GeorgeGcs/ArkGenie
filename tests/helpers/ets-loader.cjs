@@ -38,7 +38,8 @@ function createLoader({ clock = globalThis, mocks = {} } = {}) {
       name => {
         if (Object.hasOwn(mocks, name)) return mocks[name];
         if (!name.startsWith('.')) throw new Error(`Unmocked platform module: ${name}`);
-        return load(path.resolve(path.dirname(file), name + '.ets'));
+        const target = path.resolve(path.dirname(file), name);
+        return load(target + (fs.existsSync(target + '.ets') ? '.ets' : '.ts'));
       }, module.exports, module, clock.setTimeout.bind(clock), clock.clearTimeout.bind(clock),
       clock.setInterval.bind(clock), clock.clearInterval.bind(clock),
       class extends Date { static now() { return clock.now ?? Date.now(); } }

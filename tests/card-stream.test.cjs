@@ -76,6 +76,23 @@ test('raw JSON, other languages and fences inside a longer code block stay Markd
   }
 });
 
+test('fences in a list, a note or a quotation are examples, and the next top-level card works', () => {
+  const indented = fence(one).split('\n').map(line => '  ' + line).join('\n');
+  for (const text of ['- 示例\n'+indented, '1. 示例\n'+indented.replace(/^/gm,' '),
+    '[^chapter]: 示例\n'+indented, '[^part]:\n'+indented, '[^n]: 一段\n  后续\n'+indented,
+    '- 一级\n  - 二级\n'+indented, '1. 一级\n   - 二级\n'+indented.replace(/^/gm,' '),
+    '[^n]: 示例\n    '+fence(one).replace(/\n/g,'\n    '), fence(one).replace(/^/gm,'> ')]) {
+    const parser = new ChatContentParser();
+    const source = text + '\n\n下一张\n\n' + fence(one);
+    for (let i = 1; i <= text.length; i++) {
+      assert.deepEqual(parser.update(text.slice(0,i),true).map(p => p.kind), ['markdown']);
+    }
+    const result = parser.update(source,false);
+    assert.deepEqual(result.map(p=>p.kind), ['markdown','card']);
+    assert.ok(result[0].text.startsWith(text));
+  }
+});
+
 test('malformed, stopped, mixed-surface and oversized cards fall back to inert code', () => {
   for (const text of ['~~~a2ui\n'+one, fence(one + '\n{'),fence(one + '\n' + one.replace('main','foreign')),
     fence('[]'),fence(''),fence('x'.repeat(A2uiStream.MAX_LENGTH+1)),fence(one.replace('Text','WebView')),

@@ -12,13 +12,17 @@ const {CardPreview} = createLoader({clock,mocks:{'@arkgenie/genui':api,'./DemoRe
   ('entry/src/main/ets/config/CardPreview.ets');
 const read = name => fs.readFileSync(path.join(__dirname,'../entry/src/main/resources/rawfile/cards',name+'.json'),'utf8');
 const catalog = new ComponentCatalog();
+catalog.registerGrid();
+catalog.registerSlider();
 catalog.registerComponent('FareBadge',{builder(){}},['seat','price']);
 const journey = read('journey');
 const basic = read('basic');
 const finish = () => { clock.tick(1600); return new Promise(resolve=>setImmediate(resolve)); };
 
 test('all shipped examples share the same parser for JSON, JSONL, preview and chat',()=>{
-  for (const name of ['journey','train','route','basic','basic-modal','packing','signup','schedule']) {
+  const cards = path.join(__dirname,'../entry/src/main/resources/rawfile/cards');
+  for (const file of fs.readdirSync(cards).filter(file => file.endsWith('.json'))) {
+    const name = path.basename(file, '.json');
     const raw=read(name);
     const jsonl=JSON.parse(raw).map(x=>JSON.stringify(x)).join('\r\n');
     const stream=new A2uiCardStream(catalog);

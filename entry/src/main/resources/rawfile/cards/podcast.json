@@ -1,0 +1,19 @@
+[
+  {"version":"v0.9","createSurface":{"surfaceId":"podcast","catalogId":"com.arkgenie.demo:catalog-v0.9"}},
+  {
+    "version":"v0.9",
+    "updateComponents":{
+      "surfaceId":"podcast",
+      "components":[
+        {"id":"root","component":"Column","children":["header","intro","guide"],"styles":{"gap":"26px","padding":"32px"}},
+        {"id":"header","component":"Column","children":["series","episode","meta"],"styles":{"background-color":"#164C48","border-radius":"36px","padding":"42px","gap":"18px"}},
+        {"id":"series","component":"Text","text":"沿湖漫步     /     第 01 期","styles":{"color":"#AFE4CE","font-size":"26px"}},
+        {"id":"episode","component":"Text","text":"芦苇里的访客","styles":{"color":"#FFFFFF","font-size":"48px","font-weight":"bold"}},
+        {"id":"meta","component":"Text","text":"自然观察    ·    24 秒","styles":{"color":"#DBF5ED","font-size":"26px"}},
+        {"id":"intro","component":"Text","text":"在石桥尽头停一停，听听风穿过芦苇的声音。","styles":{"color":"#52637A","font-size":"28px"}},
+        {"id":"guide","component":"AudioPlayer","url":{"path":"/audio"},"description":{"path":"/caption"}}
+      ]
+    }
+  },
+  {"version":"v0.9","updateDataModel":{"surfaceId":"podcast","value":{"audio":"https://media.example.org/lake.m4a","caption":"观鸟台语音导览"}}}
+]

@@ -22,6 +22,8 @@ export interface A2uiInstance {
   children: A2uiInstance[];
   input?: Object;
   touched?: boolean;
+  opensModal?: string;
+  sharedTrigger?: boolean;
 }
 
 @ObservedV2
@@ -31,6 +33,8 @@ class RenderItem implements A2uiInstance {
   @Trace children: A2uiInstance[];
   input?: Object;
   touched?: boolean;
+  @Trace opensModal?: string;
+  @Trace sharedTrigger?: boolean;
 
   constructor(node: A2uiComponentNode, scope: string, children: A2uiInstance[]) {
     this.node = node;
@@ -52,6 +56,41 @@ export class A2uiLayout {
   constructor(surface: A2uiSurface) {
     for (const id of surface.rootIds) {
       this.visit(surface, id, '', [], this.roots);
+    }
+    if (this.modals.size > 0) { this.linkTriggers(this.roots); }
+  }
+
+  // A trigger may also be a child of the card. Match within the same screen
+  // and list row. A button in the dialog content belongs to another screen.
+  private linkTriggers(roots: A2uiInstance[]): void {
+    const buttons = new Map<string, A2uiInstance>();
+    const dialogs: A2uiInstance[] = [];
+    const pending = roots.slice();
+    while (pending.length > 0) {
+      const item = pending.pop() as A2uiInstance;
+      if (item.node.type === 'modal') {
+        if (item.children.length === 2) {
+          dialogs.push(item);
+          this.linkTriggers([item.children[1]]);
+        }
+        continue;
+      }
+      if (item.node.type === 'button') {
+        buttons.set(item.scope.length + ':' + item.scope + item.node.id, item);
+      }
+      pending.push(...item.children);
+    }
+    for (const dialog of dialogs) {
+      const trigger = dialog.children[0];
+      const key = trigger.scope.length + ':' + trigger.scope + trigger.node.id;
+      const button = buttons.get(key);
+      if (button && !button.opensModal) {
+        // Both paths point to the same logical button. Either instance can
+        // become the lookup entry again when a list is reconciled.
+        button.opensModal = dialog.node.id;
+        trigger.opensModal = dialog.node.id;
+        dialog.sharedTrigger = true;
+      }
     }
   }
 
@@ -80,6 +119,8 @@ export class A2uiLayout {
           item.children.some((child: A2uiInstance, index: number) => child !== old.children[index])) {
           old.children = item.children;
         }
+        old.opensModal = item.opensModal;
+        old.sharedTrigger = item.sharedTrigger;
         items[i] = old;
         if (this.inputs.has(key)) { this.inputs.set(key, old); }
         if (this.buttons.has(key)) { this.buttons.set(key, old); }
@@ -133,6 +174,15 @@ export class A2uiLayout {
     return JsonPointer.get(data, A2uiBinding.pointer(path, scope));
   }
 
+  static sliderAccepts(node: A2uiComponentNode, data: Record<string, Object>, scope: string,
+    value: Object | undefined): boolean {
+    const min = A2uiLayout.resolve(node.props.get('min'), data, scope) ?? 0;
+    const max = A2uiLayout.resolve(node.props.get('max'), data, scope) ?? 100;
+    return typeof min === 'number' && typeof max === 'number' && Number.isFinite(min) &&
+      Number.isFinite(max) && max > min && Number.isFinite(max - min) &&
+      (value === undefined || (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max));
+  }
+
   static picker(node: A2uiComponentNode, data: Record<string, Object>, scope: string, local?: Object): A2uiDateTime {
     return new A2uiDateTime(node.props.get('enableDate') === true, node.props.get('enableTime') === true,
       local ?? A2uiLayout.resolve(node.props.get('value'), data, scope),
@@ -146,6 +196,23 @@ export class A2uiLayout {
     const extra = node.table ? node.table.length * node.table[0].length : (node.options?.length ?? 0);
     this.count += 1 + extra;
     if (this.count > A2uiGraphLimits.MAX_RENDER_NODES) { throw new Error('Too many rendered components'); }
+    if (node.type === 'slider') {
+      this.hasBoundInputs = true;
+      const property = node.props.get('value');
+      if (node.extension && scope) {
+        const binding = A2uiBinding.path(property);
+        if (binding !== undefined) {
+          const target = A2uiBinding.pointer(binding, scope);
+          if (target !== scope && !target.startsWith(scope + '/')) {
+            throw new Error('Slider binding leaves its row on ' + id);
+          }
+        }
+      }
+      const value = A2uiLayout.resolve(property, surface.data, scope);
+      if (!A2uiLayout.sliderAccepts(node, surface.data, scope, value)) {
+        throw new Error('Invalid slider range or value on ' + id);
+      }
+    }
     if (node.type === 'dateTime') {
       this.hasBoundInputs = true;
       const picker = A2uiLayout.picker(node, surface.data, scope);

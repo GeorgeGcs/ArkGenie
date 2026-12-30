@@ -1,17 +1,22 @@
-import { ChatController, ChatSession } from '@arkgenie/core';
-import { ChatTheme, ChatView, MarkdownRenderContext, nativeMarkdown } from '@arkgenie/chat-ui';
+import { ChatController, ChatMessage, ChatSession } from '@arkgenie/core';
+import { ChatTheme, ChatView, MarkdownRenderContext, MessageReference, nativeMarkdown } from '@arkgenie/chat-ui';
 import { RichMarkdown } from '@arkgenie/rich-markdown';
 import { DemoRuntime } from '../config/DemoRuntime';
-import { DemoReplies } from '../config/DemoReplies';
+import { MarkdownPlayground } from './MarkdownPlayground';
+import { DemoReplies, SOURCES_PROMPT, SOURCES_REPLY } from '../config/DemoReplies';
 import { DemoExample, exampleTitle } from '../config/DemoExamples';
 import { DemoGallery } from './DemoGallery';
 import { CardPlayground } from './CardPlayground';
-import { createDemoCatalog } from './DemoCatalog';
+import { createDemoCatalog, demoMedia } from './DemoCatalog';
 import { ComponentCatalog } from '@arkgenie/genui';
 
 @Builder
 function richMarkdown(context: MarkdownRenderContext): void {
-  RichMarkdown({ content: context.preview, theme: context.theme, onLink: context.onLink })
+  RichMarkdown({
+    content: context.preview, streaming: context.streaming, identity: context.identity,
+    theme: context.theme, references: context.references, onCitation: context.onCitation,
+    onLink: context.onLink, onCopied: context.onCopied, allowImage: context.allowImage
+  })
 }
 
 const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
@@ -23,6 +28,7 @@ struct Index {
   private theme: ChatTheme = ChatTheme.reading();
   private catalog: ComponentCatalog = createDemoCatalog();
   @Local private enhanced: boolean = true;
+  @Local private showMarkdown: boolean = false;
   @Local private showHistory: boolean = false;
   @Local private showPlayground: boolean = false;
 
@@ -40,7 +46,19 @@ struct Index {
     return `${time.getMonth() + 1} 月 ${time.getDate()} 日 ${hour}:${minute}  ·  ${session.messages.length} 条消息`;
   }
 
+  private sources(message: ChatMessage): MessageReference[] {
+    if (message.isUser || !message.content.startsWith(SOURCES_REPLY)) { return []; }
+    return [
+      { title: '东湖步行手册 · 观鸟台', excerpt: '示例路书标注了两处休息点。观鸟台附近有长椅，建议在这里休息 15 分钟。' },
+      { title: '周末小队 · 补给记录', excerpt: '示例行程在湖心亭停留 30 分钟，用餐、补水后进入林荫路段。' }
+    ];
+  }
+
   onBackPress(): boolean {
+    if (this.showMarkdown) {
+      this.showMarkdown = false;
+      return true;
+    }
     if (this.showPlayground) {
       this.showPlayground = false;
       return true;
@@ -58,6 +76,8 @@ struct Index {
   gallery(): void {
     DemoGallery({
       onSelect: (item: DemoExample) => { this.controller.send(item.prompt); },
+      onMarkdown: () => { this.showMarkdown = true; },
+      onSources: () => { this.controller.send(SOURCES_PROMPT); },
       onPlayground: () => { this.showPlayground = true; },
       onHistory: () => { this.showHistory = true; }
     })
@@ -135,26 +155,35 @@ struct Index {
   build() {
     Stack() {
       Column() {
-        if (this.showPlayground) {
+        if (this.showMarkdown) {
+          MarkdownPlayground({ onBack: () => { this.showMarkdown = false; } })
+        } else if (this.showPlayground) {
           CardPlayground({ catalog: this.catalog, onBack: () => { this.showPlayground = false; } })
         } else if (this.showHistory) {
           this.historyList()
         } else if (this.controller.messages.length > 0) {
-          this.pageHeader(exampleTitle(this.controller.messages[0].content))
+          this.pageHeader(this.controller.messages[0].content === SOURCES_PROMPT ?
+            '来源问答' : exampleTitle(this.controller.messages[0].content))
         }
         ChatView({
           controller: this.controller,
           theme: this.theme,
           enableCards: true,
           cardCatalog: this.catalog,
+          allowMedia: demoMedia,
           emptyBuilder: this.gallery,
           onCardAction: DemoReplies.handle,
+          referencesFor: (message: ChatMessage) => this.sources(message),
+          onQuote: (_id: string, reference: MessageReference) => {
+            this.getUIContext().showAlertDialog({ title: reference.title, message: reference.excerpt ?? '',
+              confirm: { value: '关闭', action: () => {} } });
+          },
           markdownBuilder: this.enhanced ? rich : nativeMarkdown,
           showFeedback: false,
           showMessageActions: false
         })
           .layoutWeight(1)
-          .visibility(this.showHistory || this.showPlayground ? Visibility.None : Visibility.Visible)
+          .visibility(this.showHistory || this.showPlayground || this.showMarkdown ? Visibility.None : Visibility.Visible)
       }
       .width('100%').height('100%').constraintSize({ maxWidth: 760 })
     }

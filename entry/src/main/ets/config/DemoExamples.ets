@@ -19,6 +19,18 @@ export const markdown: DemoExample[] = [
 
 export const cards: DemoExample[] = [
   {
+    title: '短片和播客', detail: '弹窗视频与语音导览', prompt: '播放湖边的短片和语音导览',
+    icon: () => $r('sys.symbol.play_fill'), color: '#00796B'
+  },
+  {
+    title: '放映设置', detail: '调整音量、亮度和对比度', prompt: '打开我的放映设置',
+    icon: () => $r('sys.symbol.slider_vertical_3'), color: '#1765E9'
+  },
+  {
+    title: '表单校验', detail: '核对手机号和邮编', prompt: '我想领取纸质路书',
+    icon: () => $r('sys.symbol.checkmark_square'), color: '#7155CF'
+  },
+  {
     title: '活动报名', detail: '填写表单，验证报名信息', prompt: '我想报名东湖徒步',
     icon: () => $r('sys.symbol.square_and_pencil'), color: '#1765E9'
   },

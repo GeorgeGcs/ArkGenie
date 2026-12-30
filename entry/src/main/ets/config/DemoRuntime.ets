@@ -2,6 +2,7 @@ import { common } from '@kit.AbilityKit';
 import { A2uiClient } from '@arkgenie/genui';
 import { ChatController, PreferencesSessionStore, SessionManager } from '@arkgenie/core';
 import { DemoConfig } from './DemoConfig';
+import { createDemoCatalog } from '../pages/DemoCatalog';
 
 /** 示例的宿主集成点；页面只负责展示，存储由 Ability 生命周期管理。 */
 export class DemoRuntime {
@@ -64,9 +65,11 @@ export class DemoRuntime {
       console.error('ArkGenie Preferences unavailable; this run uses an in-memory session.');
     }
     DemoRuntime.controller = new ChatController(DemoConfig.createTransport(context),
-      A2uiClient.instruction(['packing.check', 'train.pick', 'route.plan', 'hike.signup']) +
+      A2uiClient.instruction(['packing.check', 'train.pick', 'route.plan', 'hike.signup',
+        'register', 'grid_button_clicked'], createDemoCatalog()) +
         '\n示例事件及对应 surfaceId：packing.check 用 packing，train.pick 用 train，route.plan 用 route，' +
-        'hike.signup 用 signup。报名按钮 id 为 submit，context 需要 name、slot（morning 或 afternoon）、agreed。', sessions);
+        'hike.signup 用 signup，register 用 advanced-form，grid_button_clicked 用 native-grid。' +
+        '放映设置按钮 id 为 apply，context 只传 vol 和 bright。报名按钮 id 为 submit，context 需要 name、slot（morning 或 afternoon）、agreed。', sessions);
     DemoRuntime.showExamples();
   }
 }

@@ -28,6 +28,14 @@ Markdown 用例覆盖行内样式、链接目标、匹配长度不同的代码�
 
 ## Markdown 与卡片
 
+[markdown-it 15.3.0](https://github.com/markdown-it/markdown-it/tree/7963b5fbc017ae56a0439675433b39581fd83619) 的 CommonMark 样本可单独复测。检出包含该提交的仓库，在 ArkGenie 根目录执行以下命令。
+
+```sh
+node tests/verify-markdown.cjs ../markdown-it
+```
+
+脚本逐个比较 652 份样本的 14,166 个非空前缀，检查分片追加与一次解析的分块是否相同。另取 108 个可映射为原生 Span 的单行段落，逐字符核对粗体、斜体、行内代码和链接。106 个与样本一致，另外两个网址含反斜杠，按链接策略显示为普通文本。这两组数据只覆盖上述行为。
+
 `card-actions.test.cjs` 覆盖弹窗引用、列表项作用域、注册属性、提交来源、并发拦截和迟到响应。`playground.test.cjs` 对照聊天和独立预览的分片结果，并验证模板草稿、事件记录、换班与超时重试。
 
 `markdown-table.test.cjs` 对比逐字符输入和一次解析的结果，覆盖表格分隔行、行内代码、转义、任务列表和容量限制。`card-stream.test.cjs` 覆盖 JSON 分片、围栏闭合、中途取消、同一回复多卡片和示例事件。`agenui.test.cjs` 覆盖 v0.9 组件图、模板路径、选择器、格式化、局部更新和事件参数。
@@ -42,6 +50,8 @@ node tests/verify-agenui.cjs ../AGenUI
 
 `markdown-preview.test.cjs` 覆盖临时补齐、取消后恢复、链接边界、标题、分隔线、算式和删除线。`form.test.cjs` 验证表单提示、嵌套列表、事件和模型指令。`card-time.test.cjs` 验证日期范围、分钟精度、时区、模板与格式化。
 
+`markdown-reading.test.cjs` 检查增量表格、文本缓存、行内样式、引用与脚注、图片授权、选区分页和复制回调。`card-extensions.test.cjs` 和 `card-regex.test.cjs` 检查网格与滑块的显式注册、跨行隔离、弹窗共享按钮和正则子集。`media-playback.test.cjs` 用播放器替身检查异步创建、进度、释放、重试和过期回调。实际解码和播放需要在设备上验证。
+
 `demo-gallery.test.cjs` 从首页配置逐项检查示例回复，覆盖空会话复用、阅读主题独立性和卡片输入的生命周期。切换渲染器、键盘输入、原生日期弹窗和卡片排版需要在设备或模拟器上验证。
 
 ## A2UI 官方样例
@@ -53,7 +63,13 @@ node -e "require('fs').mkdirSync('build',{recursive:true})"
 node tests/verify-a2ui.cjs ../a2ui > build/actions.json
 ```
 
-脚本逐份检查 v0.9 Basic 目录。40 份示例可分片解析、展开组件树并读取绑定。另有 4 份明确校验拒绝原因，涉及自定义正则、自定义原生网格和音视频组件。额外检查弹窗打开与关闭、登录校验、按钮上下文、列表定价、活动日期、航班时间和邀请函更新。这个统计只覆盖协议与本地交互，未逐个比对系统界面。
+脚本使用原始消息验证 43 份 Basic 示例。`native-grid` 还需要 `registerGrid()` 和 `registerSlider()`。脚本检查默认目录拒绝这份扩展，再用注册后的目录运行它，共 44 份。测试覆盖控制器、JSON 与 JSONL、调试预览和聊天混排。按 1、11、64 个 UTF-16 单元及随机长度分片，检查围栏闭合前的状态、列表绑定和 6 条本地按钮事件。播放地址只在本机读取，脚本不下载示例媒体。
+
+同一份 A2UI 检出也可以运行 `regex_subset.test.ts` 中的 257 个用例。脚本核对固定提交及文件内容，随后用项目中的分析器运行上游测试。
+
+```sh
+node tests/verify-regex.cjs ../a2ui
+```
 
 可在安装了 `jsonschema[format]` 的 Python 环境中用官方 Schema 校验上述事件。
 

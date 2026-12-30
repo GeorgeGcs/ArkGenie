@@ -245,6 +245,11 @@ export class A2uiRendererController {
     const surface = this.store.get(surfaceId);
     const node = surface?.components.get(componentId);
     if (!surface || !node || !this.canPress(surfaceId, componentId, scope)) { return; }
+    const shared = surface.layout?.button(componentId, scope)?.opensModal;
+    if (shared) {
+      this.openModal(surfaceId, shared, scope);
+      return;
+    }
     const name = this.resolve(surfaceId, componentId, 'action', scope) ?? componentId;
     if (typeof name !== 'string' || name.trim() === '') { return; }
     const action: A2uiAction = { type: node.props.get('request') === true ?
@@ -282,7 +287,8 @@ export class A2uiRendererController {
     if (!node || !['input', 'dateTime', 'checkbox', 'slider', 'choicePicker', 'tabs'].includes(node.type) ||
       (surface?.layout && !item)) { return ['Input component does not exist']; }
     if ((node.type === 'checkbox' && typeof value !== 'boolean') ||
-      (node.type === 'slider' && (typeof value !== 'number' || !Number.isFinite(value))) ||
+      (node.type === 'slider' && (!surface || typeof value !== 'number' ||
+        !A2uiLayout.sliderAccepts(node, surface.data, scope, value))) ||
       (node.type === 'input' && (typeof value !== 'string' || value.length > 1048576)) ||
       (node.type === 'dateTime' && !this.picker(surfaceId, componentId, scope)?.accepts(value)) ||
       (node.type === 'choicePicker' && !A2uiChoices.valid(value, node.options ?? [], node.props.get('multiple') === true)) ||

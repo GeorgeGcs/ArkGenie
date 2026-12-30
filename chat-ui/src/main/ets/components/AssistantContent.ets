@@ -1,8 +1,11 @@
 import { ChatMessage, MessageContentType, MessageRole, MessageStatus } from '@arkgenie/core';
-import { A2uiAction, A2uiRendererController, A2uiSurfaceView, ComponentCatalog } from '@arkgenie/genui';
+import { A2uiAction, A2uiRendererController, A2uiSurfaceView, ComponentCatalog, A2uiMediaPolicy, A2uiPlayback } from '@arkgenie/genui';
 import { ChatTheme } from '../theme/ChatTheme';
 import { ChatCardCache } from './ChatCardCache';
 import { ChatContentPart } from './ChatContentParser';
+import { MarkdownCopyHandler } from './MarkdownActions';
+import { MarkdownDocument } from './MarkdownDocument';
+import { MarkdownReferences } from './MarkdownLinks';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -12,6 +15,11 @@ export class MarkdownRenderContext {
   @Trace preview: string = '';
   @Trace streaming: boolean = false;
   @Trace theme: ChatTheme = ChatTheme.default();
+  @Trace identity: string = '';
+  @Trace references: MarkdownReferences = new MarkdownReferences();
+  allowImage: (url: string) => boolean = () => false;
+  onCopied: MarkdownCopyHandler = () => {};
+  onCitation: (index: number) => void = () => {};
   onLink: (url: string) => void = () => {};
 }
 
@@ -19,7 +27,10 @@ export type CardActionHandler = (messageId: string, action: A2uiAction, controll
 
 @Builder
 function renderNativeMarkdown(context: MarkdownRenderContext): void {
-  MarkdownRenderer({ content: context.preview, theme: context.theme, onLink: context.onLink })
+  MarkdownRenderer({
+    content: context.preview, theme: context.theme, onLink: context.onLink, streaming: context.streaming,
+    allowImage: context.allowImage, references: context.references, onCitation: context.onCitation, onCopied: context.onCopied
+  })
 }
 
 export const nativeMarkdown: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(renderNativeMarkdown);
@@ -28,7 +39,13 @@ export const nativeMarkdown: WrappedBuilder<[MarkdownRenderContext]> = wrapBuild
 struct MarkdownSlot {
   @Require @Param content: string;
   @Param streaming: boolean = false;
+  @Param allowImage: (url: string) => boolean = () => false;
   @Param standalone: boolean = false;
+  @Param identity: string = '';
+  @Param references: MarkdownReferences | undefined = undefined;
+  @Event onCitation: (index: number) => void = () => {};
+  @Event onCopied: MarkdownCopyHandler = () => {};
+  private document: MarkdownDocument = new MarkdownDocument();
   @Require @Param theme: ChatTheme;
   @Require @Param renderer: WrappedBuilder<[MarkdownRenderContext]>;
   @Event onLink: (url: string) => void = () => {};
@@ -37,12 +54,17 @@ struct MarkdownSlot {
   @Local private revision: number = 0;
 
   aboutToAppear(): void {
+    this.context.allowImage = (url: string) => this.allowImage(url);
+    this.context.onCopied = (kind: string, text: string) => this.onCopied(kind, text);
+    this.context.onCitation = (index: number) => this.onCitation(index);
     this.context.onLink = (url: string) => this.onLink(url);
     this.updateText();
   }
 
-  @Monitor('content', 'theme', 'streaming')
+  @Monitor('content', 'theme', 'streaming', 'identity', 'references')
   updateText(): void {
+    this.context.identity = this.identity;
+    this.context.references = this.references ?? this.document.update([this.content], this.streaming);
     this.context.content = this.content;
     this.context.streaming = this.streaming;
     this.context.preview = this.preview.render(this.content, this.streaming);
@@ -85,10 +107,18 @@ export struct AssistantContent {
   @Param enableCards: boolean = false;
   @Param cardCatalog: ComponentCatalog | undefined = undefined;
   @Param cardCache: ChatCardCache = new ChatCardCache();
+  @Param allowMedia: A2uiMediaPolicy = () => false;
+  @Param playback: A2uiPlayback = new A2uiPlayback();
+  @Param allowMarkdownImage: (url: string) => boolean = () => false;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
   @Event onCardAction: CardActionHandler = () => {};
   @Event onLink: (url: string) => void = () => {};
+  @Param citationCount: number = 0;
+  @Event onCitation: (index: number) => void = () => {};
+  @Event onCopied: MarkdownCopyHandler = () => {};
+  private document: MarkdownDocument = new MarkdownDocument();
+  @Local private references: MarkdownReferences = new MarkdownReferences();
   @Local private segments: MessageSegment[] = [];
 
   aboutToAppear(): void {
@@ -108,17 +138,21 @@ export struct AssistantContent {
     }
   }
 
-  @Monitor('message', 'message.generation', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache', 'cardCatalog')
+  @Monitor('message', 'message.generation', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache', 'cardCatalog', 'citationCount')
   refresh(): void {
     this.detach();
     if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
       this.segments = [];
+      this.references = this.document.update([this.message.content], this.message.isStreaming, this.citationCount);
       return;
     }
     const id = this.message.id;
     const parser = this.cardCache.get(this.message, this.cardCatalog);
     const parts = parser.update(this.message.content, this.message.isStreaming,
       this.message.contentType === MessageContentType.CARD);
+    this.references = this.document.update(parts.filter((p: ChatContentPart) => p.kind === 'markdown')
+      .map((p: ChatContentPart) => p.text), this.message.isStreaming && parts[parts.length - 1]?.kind === 'markdown',
+      this.citationCount);
     const previous = this.segments;
     this.segments = parts.map((item: ChatContentPart, index: number): MessageSegment => {
       const controller = item.controller;
@@ -135,7 +169,8 @@ export struct AssistantContent {
 
   @LocalBuilder
   cardMarkdown(content: string): void {
-    MarkdownSlot({ content: content, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder })
+    MarkdownSlot({ content: content, theme: this.theme, onLink: this.onLink,
+      renderer: this.markdownBuilder, allowImage: this.allowMarkdownImage, onCopied: this.onCopied })
   }
 
   @Builder
@@ -167,7 +202,9 @@ export struct AssistantContent {
       } else if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
         MarkdownSlot({
           content: this.message.content, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
-          standalone: this.theme.fullWidthReplies,
+          references: this.references, allowImage: this.allowMarkdownImage,
+          onCitation: this.onCitation, onCopied: this.onCopied,
+          identity: this.message.id + '-' + this.message.generation, standalone: this.theme.fullWidthReplies,
           streaming: this.message.role === MessageRole.ASSISTANT && this.message.isStreaming
         })
       } else {
@@ -178,6 +215,7 @@ export struct AssistantContent {
               surfaceId: segment.part.surfaceId,
               embedded: true,
               allowImage: this.allowCardImage,
+              allowMedia: this.allowMedia, playback: this.playback, mediaReady: segment.part.ready,
               markdownBuilder: this.cardMarkdown
             })
               .enabled(segment.part.ready)
@@ -188,6 +226,9 @@ export struct AssistantContent {
           } else {
             MarkdownSlot({
               content: segment.part.text, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
+              references: this.references, allowImage: this.allowMarkdownImage,
+              onCitation: this.onCitation, onCopied: this.onCopied,
+              identity: this.message.id + '-' + this.message.generation + '-' + segment.part.id,
               standalone: this.theme.fullWidthReplies && this.segments.length === 1,
               streaming: this.message.isStreaming && segment === this.segments[this.segments.length - 1]
             })

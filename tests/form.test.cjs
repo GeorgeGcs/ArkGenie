@@ -262,8 +262,10 @@ test('action serialization snapshots event context and refuses changes or functi
 
 test('catalog instructions use supported names and emit a parseable example', () => {
   const caps=Client.capabilities();
-  assert.equal(caps.components.length,18);
-  assert.ok(caps.components.includes('Modal'));
+  const basic = ['AudioPlayer','Button','Card','CheckBox','ChoicePicker','Column','DateTimeInput',
+    'Divider','Icon','Image','List','Modal','Row','Slider','Tabs','Text','TextField','Video'];
+  assert.deepEqual([...caps.components].sort(), basic.concat('Markdown','Table').sort());
+  assert.ok(caps.checks.includes('regex'));
   caps.components.length=0;
   assert.ok(Client.capabilities().components.includes('Button'));
   const readOnly=Client.instruction();

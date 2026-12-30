@@ -4,14 +4,9 @@ import { cards, DemoExample, markdown } from '../config/DemoExamples';
 export struct DemoGallery {
   @Event onSelect: (example: DemoExample) => void = () => {};
   @Event onHistory: () => void = () => {};
+  @Event onMarkdown: () => void = () => {};
+  @Event onSources: () => void = () => {};
   @Event onPlayground: () => void = () => {};
-
-  @Builder
-  heading(title: string): void {
-    Text(title)
-      .fontSize(19).fontWeight(FontWeight.Bold).fontColor('#171A20')
-      .margin({ left: 4, bottom: 12 })
-  }
 
   @Builder
   arrow(): void {
@@ -75,7 +70,14 @@ export struct DemoGallery {
           .onClick(() => this.onHistory())
         }
         .width('100%').padding({ left: 4, top: 12, bottom: 22 })
-        this.heading('Markdown')
+        Row() {
+          Text('Markdown').fontSize(19).fontWeight(FontWeight.Bold).fontColor('#171A20')
+          Blank()
+          Button('来源问答').fontSize(14).fontColor('#1558BE').backgroundColor(Color.Transparent)
+            .height(34).padding({ left: 6, right: 8 }).onClick(() => this.onSources())
+          Button('排版调试').fontSize(14).fontColor('#1558BE').backgroundColor(Color.Transparent)
+            .height(34).padding({ left: 6, right: 4 }).onClick(() => this.onMarkdown())
+        }.width('100%').padding({ left: 4, bottom: 8 })
         Row({ space: 12 }) {
           ForEach(markdown, (item: DemoExample) => {
             this.feature(item)

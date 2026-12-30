@@ -1,4 +1,5 @@
 export class ChatTheme {
+  darkMode: boolean = false;
   userBubbleColor: ResourceColor = '#0A59F7';
   userTextColor: ResourceColor = '#FFFFFF';
   assistantBubbleColor: ResourceColor = '#F1F3F5';
@@ -42,6 +43,7 @@ export class ChatTheme {
 
   static dark(): ChatTheme {
     const theme = new ChatTheme();
+    theme.darkMode = true;
     theme.assistantBubbleColor = '#2E3133';
     theme.assistantTextColor = '#E8EAED';
     theme.backgroundColor = '#121212';

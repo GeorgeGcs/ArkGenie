@@ -1,0 +1,21 @@
+[
+  {"version":"v0.9","createSurface":{"surfaceId":"native-grid","catalogId":"com.arkgenie.demo:catalog-v0.9"}},
+  {
+    "version":"v0.9",
+    "updateComponents":{
+      "surfaceId":"native-grid",
+      "components":[
+        {"id":"root","component":"Column","children":["controls","summary"],"styles":{"gap":"26px","padding":"32px"}},
+        {"id":"controls","component":"CustomGrid","title":"放映设置","description":"拖动滑块，预览当前设置。","children":["volume","contrast-card","brightness","apply"]},
+        {"id":"volume","component":"CustomSlider","label":"音量","min":0,"max":100,"value":{"path":"/volume"}},
+        {"id":"contrast-card","component":"Card","child":"contrast"},
+        {"id":"contrast","component":"CustomSlider","label":"对比度","min":0,"max":100,"value":{"path":"/contrast"}},
+        {"id":"brightness","component":"CustomSlider","label":"亮度","min":0,"max":100,"value":{"path":"/brightness"}},
+        {"id":"apply","component":"Button","child":"apply-caption","variant":"primary","action":{"event":{"name":"grid_button_clicked","context":{"vol":{"path":"/volume"},"bright":{"path":"/brightness"}}}},"styles":{"background-color":"#165ED5","border-radius":"26px"}},
+        {"id":"apply-caption","component":"Text","text":{"path":"/caption"},"styles":{"color":"#FFFFFF","font-size":"30px"}},
+        {"id":"summary","component":"Text","text":{"call":"formatString","args":{"value":"音量 ${/volume}%    亮度 ${/brightness}%    对比度 ${/contrast}%"}},"styles":{"color":"#21518F","font-size":"26px"}}
+      ]
+    }
+  },
+  {"version":"v0.9","updateDataModel":{"surfaceId":"native-grid","value":{"volume":65,"contrast":50,"brightness":30,"caption":"应用设置"}}}
+]

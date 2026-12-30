@@ -1,4 +1,4 @@
-import { pasteboard } from '@kit.BasicServicesKit';
+import { MarkdownActions, MarkdownCopyHandler } from './MarkdownActions';
 import { ChatTheme } from '../theme/ChatTheme';
 
 @ComponentV2
@@ -7,9 +7,9 @@ export struct MarkdownCodeBlock {
   @Require @Param language: string;
   @Require @Param theme: ChatTheme;
   @Param closed: boolean = true;
-  @Local private expanded: boolean = false;
-  @Local private copyLabel: string = '复制';
-  private timer: number = -1;
+  @Param expanded: boolean = false;
+  @Event onExpand: () => void = () => {};
+  @Event onCopied: MarkdownCopyHandler = () => {};
 
   @Computed
   get split(): number {
@@ -22,22 +22,6 @@ export struct MarkdownCodeBlock {
     return index;
   }
 
-  aboutToDisappear(): void {
-    clearTimeout(this.timer);
-  }
-
-  private async copy(): Promise<void> {
-    try {
-      const data = pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.content);
-      await pasteboard.getSystemPasteboard().setData(data);
-      this.copyLabel = '已复制';
-    } catch (error) {
-      this.copyLabel = '复制失败';
-    }
-    clearTimeout(this.timer);
-    this.timer = setTimeout(() => { this.copyLabel = '复制'; }, 1800);
-  }
-
   build() {
     Column() {
       Row() {
@@ -48,12 +32,12 @@ export struct MarkdownCodeBlock {
           Button({ type: ButtonType.Normal }) {
             Row({ space: 4 }) {
               SymbolGlyph($r('sys.symbol.doc_text_on_doc_text')).fontSize(15).fontColor([this.theme.controlColor])
-              Text(this.copyLabel).fontSize(13).fontColor(this.theme.controlColor)
+              Text('复制').fontSize(13).fontColor(this.theme.controlColor)
             }
           }
           .padding({ top: 10, bottom: 10, left: 8 }).backgroundColor(Color.Transparent)
-          .accessibilityText(this.copyLabel + '代码')
-          .onClick(() => { this.copy(); })
+          .accessibilityText('复制代码')
+          .onClick(() => { MarkdownActions.copy(this.getUIContext(), 'code', this.content, this.onCopied); })
         }
       }
       .width('100%').constraintSize({ minHeight: 40 })
@@ -75,7 +59,7 @@ export struct MarkdownCodeBlock {
         }
         .width('100%').height(40).backgroundColor(Color.Transparent)
         .accessibilityText(this.expanded ? '收起代码' : '展开全部代码')
-        .onClick(() => { this.expanded = !this.expanded; })
+        .onClick(() => { this.onExpand(); })
       }
     }
     .alignItems(HorizontalAlign.Start)

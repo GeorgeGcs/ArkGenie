@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..');
 const definitions = path.join(root, 'tests', '__platform_types__.d.ts');
 // Only the signatures used by this adapter, checked against the platform SDK.
 const platform = `
+interface Resource { id: number; type: number; }
 interface WrappedBuilder<T extends Object[]> { builder: (...args: T) => void; }
 declare module '@arkgenie/genui' {
   export type ComponentCatalog = import('../genui/src/main/ets/model/A2uiMessage').ComponentCatalog;
@@ -68,10 +69,13 @@ const entries = ['core/src/main/ets/ChatController.ts',
   'entry/src/main/ets/config/DemoReplies.ts',
   'entry/src/main/ets/config/CardPreview.ts',
   'genui/src/main/ets/model/A2uiStream.ts',
+  'genui/src/main/ets/model/A2uiPlayback.ts',
   'chat-ui/src/main/ets/components/ChatContentParser.ts',
   'core/src/main/ets/transport/MockTransport.ts',
   'chat-ui/src/main/ets/components/StreamingMarkdownParser.ts',
   'chat-ui/src/main/ets/components/MarkdownPreview.ts',
+  'chat-ui/src/main/ets/components/MarkdownDocument.ts',
+  'rich-markdown/src/main/ets/MarkdownRenderState.ts',
   'chat-ui/src/main/ets/components/MarkdownInlineParser.ts',
   'chat-ui/src/main/ets/components/ComposerSubmission.ts'].map(file => path.join(root, file));
 const program = ts.createProgram([...entries, definitions], options, host);
