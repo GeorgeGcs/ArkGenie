@@ -1,4 +1,5 @@
 import { ChatCardCache } from './ChatCardCache';
+import { A2uiAction, A2uiRendererController, ComponentCatalog } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './AssistantContent';
 import { ChatController, ChatMessage } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
@@ -8,6 +9,7 @@ import { MessageBubble, MessageReference, ToolCallItem } from './MessageBubble';
 export struct MessageList {
   @Require @Param controller: ChatController;
   @Param enableCards: boolean = false;
+  @Param cardCatalog: ComponentCatalog | undefined = undefined;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
   @Event onCardAction: CardActionHandler = () => {};
@@ -63,9 +65,19 @@ export struct MessageList {
           MessageBubble({
             message: entry.item,
             enableCards: this.enableCards,
+            cardCatalog: this.cardCatalog,
             allowCardImage: this.allowCardImage,
             markdownBuilder: this.markdownBuilder,
-            onCardAction: this.onCardAction,
+            onCardAction: (id: string, action: A2uiAction, card: A2uiRendererController) => {
+              const chat = this.controller;
+              const session = chat.sessionRevision;
+              const message = entry.item;
+              const generation = message.generation;
+              if (message.id !== id || !chat.messages.includes(message)) { return; }
+              card.setActionGuard(() => this.controller === chat && chat.sessionRevision === session &&
+                message.generation === generation && chat.messages.includes(message));
+              this.onCardAction(id, action, card);
+            },
             cardCache: this.cardCache,
             theme: this.theme,
             references: this.referencesFor(entry.item),

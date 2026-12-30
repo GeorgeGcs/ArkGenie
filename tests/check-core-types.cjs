@@ -7,8 +7,11 @@ const root = path.resolve(__dirname, '..');
 const definitions = path.join(root, 'tests', '__platform_types__.d.ts');
 // Only the signatures used by this adapter, checked against the platform SDK.
 const platform = `
+interface WrappedBuilder<T extends Object[]> { builder: (...args: T) => void; }
 declare module '@arkgenie/genui' {
+  export type ComponentCatalog = import('../genui/src/main/ets/model/A2uiMessage').ComponentCatalog;
   export type A2uiAction = import('../genui/src/main/ets/model/A2uiMessage').A2uiAction;
+  export type A2uiClientMessage = import('../genui/src/main/ets/A2uiClient').A2uiClientMessage;
   export const A2uiActionType: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiActionType;
   export const A2uiClient: typeof import('../genui/src/main/ets/A2uiClient').A2uiClient;
   export const A2uiParser: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiParser;
@@ -17,6 +20,8 @@ declare module '@arkgenie/genui' {
   export const A2uiRendererController: typeof import('../genui/src/main/ets/A2uiRendererController').A2uiRendererController;
   export type A2uiStream = import('../genui/src/main/ets/model/A2uiStream').A2uiStream;
   export const A2uiStream: typeof import('../genui/src/main/ets/model/A2uiStream').A2uiStream;
+  export type A2uiCardStream = import('../genui/src/main/ets/A2uiCardStream').A2uiCardStream;
+  export const A2uiCardStream: typeof import('../genui/src/main/ets/A2uiCardStream').A2uiCardStream;
 }
 declare module '@arkgenie/core' {
   export type ChatRequest = import('../core/src/main/ets/transport/ChatTransport').ChatRequest;
@@ -61,6 +66,7 @@ const entries = ['core/src/main/ets/ChatController.ts',
   'genui/src/main/ets/A2uiRendererController.ts',
   'genui/src/main/ets/A2uiClient.ts',
   'entry/src/main/ets/config/DemoReplies.ts',
+  'entry/src/main/ets/config/CardPreview.ts',
   'genui/src/main/ets/model/A2uiStream.ts',
   'chat-ui/src/main/ets/components/ChatContentParser.ts',
   'core/src/main/ets/transport/MockTransport.ts',

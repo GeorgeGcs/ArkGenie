@@ -1,6 +1,7 @@
 /** 引用和工具调用数据由宿主按消息 ID 提供。 */
 
 import { ChatCardCache } from './ChatCardCache';
+import { ComponentCatalog } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown, AssistantContent } from './AssistantContent';
 import { Attachment, ChatMessage, MessageStatus } from '@arkgenie/core';
 import { ChatTheme } from '../theme/ChatTheme';
@@ -21,6 +22,7 @@ export interface ToolCallItem {
 export struct MessageBubble {
   @Require @Param message: ChatMessage;
   @Param enableCards: boolean = false;
+  @Param cardCatalog: ComponentCatalog | undefined = undefined;
   @Param allowCardImage: (url: string) => boolean = () => false;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
   @Event onCardAction: CardActionHandler = () => {};
@@ -66,6 +68,7 @@ export struct MessageBubble {
             message: this.message,
             theme: this.theme,
             enableCards: this.enableCards,
+            cardCatalog: this.cardCatalog,
             cardCache: this.cardCache,
             allowCardImage: this.allowCardImage,
             onCardAction: this.onCardAction,

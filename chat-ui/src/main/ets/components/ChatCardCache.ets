@@ -1,8 +1,10 @@
 import { ChatMessage, MessageStatus } from '@arkgenie/core';
+import { ComponentCatalog } from '@arkgenie/genui';
 import { ChatContentParser } from './ChatContentParser';
 
 interface CachedContent {
   generation: number;
+  catalog?: ComponentCatalog;
   parser: ChatContentParser;
 }
 
@@ -10,10 +12,10 @@ interface CachedContent {
 export class ChatCardCache {
   private parsers: WeakMap<ChatMessage, CachedContent> = new WeakMap();
 
-  get(message: ChatMessage): ChatContentParser {
+  get(message: ChatMessage, catalog?: ComponentCatalog): ChatContentParser {
     let entry = this.parsers.get(message);
-    if (!entry || entry.generation !== message.generation || message.status === MessageStatus.SENDING) {
-      entry = { generation: message.generation, parser: new ChatContentParser() };
+    if (!entry || entry.catalog !== catalog || entry.generation !== message.generation || message.status === MessageStatus.SENDING) {
+      entry = { generation: message.generation, catalog, parser: new ChatContentParser(catalog) };
       this.parsers.set(message, entry);
     }
     return entry.parser;

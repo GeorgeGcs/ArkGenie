@@ -5,6 +5,9 @@ import { DemoRuntime } from '../config/DemoRuntime';
 import { DemoReplies } from '../config/DemoReplies';
 import { DemoExample, exampleTitle } from '../config/DemoExamples';
 import { DemoGallery } from './DemoGallery';
+import { CardPlayground } from './CardPlayground';
+import { createDemoCatalog } from './DemoCatalog';
+import { ComponentCatalog } from '@arkgenie/genui';
 
 @Builder
 function richMarkdown(context: MarkdownRenderContext): void {
@@ -18,8 +21,10 @@ const rich: WrappedBuilder<[MarkdownRenderContext]> = wrapBuilder(richMarkdown);
 struct Index {
   private controller: ChatController = DemoRuntime.getController();
   private theme: ChatTheme = ChatTheme.reading();
+  private catalog: ComponentCatalog = createDemoCatalog();
   @Local private enhanced: boolean = true;
   @Local private showHistory: boolean = false;
+  @Local private showPlayground: boolean = false;
 
   @Computed
   get history(): ChatSession[] {
@@ -36,6 +41,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.showPlayground) {
+      this.showPlayground = false;
+      return true;
+    }
     if (this.showHistory) {
       this.showHistory = false;
       return true;
@@ -49,6 +58,7 @@ struct Index {
   gallery(): void {
     DemoGallery({
       onSelect: (item: DemoExample) => { this.controller.send(item.prompt); },
+      onPlayground: () => { this.showPlayground = true; },
       onHistory: () => { this.showHistory = true; }
     })
   }
@@ -125,7 +135,9 @@ struct Index {
   build() {
     Stack() {
       Column() {
-        if (this.showHistory) {
+        if (this.showPlayground) {
+          CardPlayground({ catalog: this.catalog, onBack: () => { this.showPlayground = false; } })
+        } else if (this.showHistory) {
           this.historyList()
         } else if (this.controller.messages.length > 0) {
           this.pageHeader(exampleTitle(this.controller.messages[0].content))
@@ -134,6 +146,7 @@ struct Index {
           controller: this.controller,
           theme: this.theme,
           enableCards: true,
+          cardCatalog: this.catalog,
           emptyBuilder: this.gallery,
           onCardAction: DemoReplies.handle,
           markdownBuilder: this.enhanced ? rich : nativeMarkdown,
@@ -141,7 +154,7 @@ struct Index {
           showMessageActions: false
         })
           .layoutWeight(1)
-          .visibility(this.showHistory ? Visibility.None : Visibility.Visible)
+          .visibility(this.showHistory || this.showPlayground ? Visibility.None : Visibility.Visible)
       }
       .width('100%').height('100%').constraintSize({ maxWidth: 760 })
     }

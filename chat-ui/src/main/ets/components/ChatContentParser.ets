@@ -1,4 +1,4 @@
-import { A2uiOp, A2uiParser, A2uiRendererController, A2uiStream } from '@arkgenie/genui';
+import { A2uiCardStream, A2uiRendererController, A2uiStream, ComponentCatalog } from '@arkgenie/genui';
 import { StreamingMarkdownParser } from './StreamingMarkdownParser';
 
 export interface ChatContentPart {
@@ -16,14 +16,14 @@ function part(kind: string, offset: number, text: string): ChatContentPart {
 
 /** 每个围栏拥有独立的 Surface，后续增量只能更新本围栏中的数据。 */
 class CardStream {
-  readonly controller: A2uiRendererController = new A2uiRendererController();
-  private stream: A2uiStream = new A2uiStream((frame: string) => this.accept(frame));
-  private surfaceId: string = '';
+  private stream: A2uiCardStream;
   private received: string = '';
   private complete: boolean = false;
   private failed: boolean = false;
-  private deleted: boolean = false;
-  private commands: number = 0;
+
+  constructor(catalog?: ComponentCatalog) {
+    this.stream = new A2uiCardStream(catalog);
+  }
 
   canAppend(text: string, closed: boolean): boolean {
     return this.complete ? (closed && text === this.received) : text.startsWith(this.received);
@@ -41,25 +41,12 @@ class CardStream {
       this.received = text;
     }
     const ready = this.complete && !this.failed;
-    if (ready && this.deleted) { return part('deleted', offset, ''); }
-    if (!this.failed && (ready || streaming) && this.controller.surface(this.surfaceId)?.rootIds.length) {
-      return { id: 'card-' + offset, kind: 'card', text: '', surfaceId: this.surfaceId,
-        controller: this.controller, ready };
+    if (ready && this.stream.deleted) { return part('deleted', offset, ''); }
+    if (!this.failed && (ready || streaming) && this.stream.controller.surface(this.stream.surfaceId)?.rootIds.length) {
+      return { id: 'card-' + offset, kind: 'card', text: '', surfaceId: this.stream.surfaceId,
+        controller: this.stream.controller, ready };
     }
     return streaming && !closed ? part('pending', offset, '') : part('code', offset, text);
-  }
-
-  private accept(frame: string): void {
-    const messages = A2uiParser.parse(frame);
-    if (messages.length === 0) { throw new Error('Empty A2UI batch'); }
-    for (const message of messages) {
-      if (++this.commands > A2uiStream.MAX_FRAMES) { throw new Error('Too many A2UI commands'); }
-      if (this.surfaceId && message.surfaceId !== this.surfaceId) { throw new Error('Mixed surface IDs'); }
-      this.surfaceId = message.surfaceId;
-      const errors = this.controller.apply(message);
-      if (errors.length) { throw new Error(errors[0]); }
-      this.deleted = message.op === A2uiOp.REMOVE_SURFACE;
-    }
   }
 }
 
@@ -68,6 +55,11 @@ export class ChatContentParser {
   private streams: Map<number, CardStream> = new Map();
   private previous: string = '';
   private direct: boolean = false;
+  private catalog?: ComponentCatalog;
+
+  constructor(catalog?: ComponentCatalog) {
+    this.catalog = catalog;
+  }
 
   update(content: string, streaming: boolean, cardOnly: boolean = false): ChatContentPart[] {
     const source = content.replace(/\r\n?/g, '\n');
@@ -105,7 +97,7 @@ export class ChatContentParser {
     text = text.trimEnd();
     let current = this.streams.get(offset);
     if (!current || !current.canAppend(text, closed)) {
-      current = new CardStream();
+      current = new CardStream(this.catalog);
       this.streams.set(offset, current);
     }
     return current.update(offset, text, closed, streaming);

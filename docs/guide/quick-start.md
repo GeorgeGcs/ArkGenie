@@ -4,7 +4,7 @@
 
 在 DevEco Studio 6.x 中打开仓库根目录并同步依赖。工程使用 SDK 26，最低兼容版本为 `6.0.0(20)`，具体配置见根目录 `build-profile.json5`。
 
-选择 `entry` 模块运行，也可以在模拟器安装 [1.1.1 示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-Demo-unsigned.hap)。示例默认用 `MockTransport` 将本地回复分片发送，无需 API Key。首页提供以下 8 个入口。
+选择 `entry` 模块运行，也可以在模拟器安装 [1.2.0 示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.2.0/ArkGenie-1.2.0-Demo-unsigned.hap)。示例默认用 `MockTransport` 将本地回复分片发送，无需 API Key。首页提供以下 8 个入口。
 
 | 点选 | 可验证的行为 |
 | --- | --- |
@@ -14,12 +14,18 @@
 | 路线对比 | 切换页签、组合偏好并查看推荐 |
 | 集合时间 | 在系统弹窗里选择集合日期与时间，在卡片内调整返程时间，对照底部摘要 |
 | 徒步清单 | 每勾选一项，已装好的件数随之变化 |
-| 高铁车次 | 切换到 10:05，点选之后卡片显示相应的出发时间 |
+| 高铁车次 | 切换到 10:05，点「核对行程」。勾选「模拟首次提交失败」后确认，再点「重新提交」查看确认结果 |
 | 双卡片 | 先勾选装备，再切换车次，两张卡片各自保留操作结果 |
 
 点左上角返回或使用系统返回手势回到首页。正在生成的回复会停止。点首页右上角的历史图标，可按最近更新时间查找对话。应用重启后保留已保存的消息，卡片从消息原文恢复。
 
-五张示例卡片的 JSON 放在 `entry/src/main/resources/rawfile/cards/`。`DemoReplies.ets` 按提问选择回复，并在用户操作后更新当前卡片。示例只在本机更新，不会报名、下单或订票。
+示例 JSON 放在 `entry/src/main/resources/rawfile/cards/`。`basic.json` 和 `basic-modal.json` 使用 Basic v0.9 目录。`journey.json` 需要注册 [`FareBadge`](./a2ui.md#自定义叶组件)。`DemoReplies.ets` 按提问选择回复，并在用户操作后更新当前卡片。示例只在本机更新，不会报名、下单或订票。
+
+### 调试自己的卡片
+
+点首页「卡片调试」，选择「预约参观」「高铁车次」或「活动报名」。点「编辑源码」粘贴单张卡片的 JSON 或 JSONL，无需 Markdown 围栏。点「应用并预览」后可以操作组件，查看最近 20 条事件的名称和组件 ID。
+
+每个模板单独保留草稿、交互记录和上次有效预览。源码有误时可以点「上次预览」继续操作，也可以点「恢复示例」再应用。离开调试页会清除这些临时内容。页面不会把源码或事件发送到服务器。
 
 安装到设备前，在 DevEco Studio 中选择本机签名材料。仓库构建配置不含签名；`build-profile.local.json5` 被 Git 忽略，也不会自动合并到项目配置。
 

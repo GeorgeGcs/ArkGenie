@@ -109,8 +109,23 @@ export interface A2uiValidationResult {
   errors: string[];
 }
 
-export class A2uiComponentBuilder {
+/** A leaf receives only its declared properties, resolved for this list row. */
+export interface A2uiComponentContext {
+  surfaceId: string;
+  componentId: string;
+  scope: string;
+  props: Record<string, Object>;
 }
+
+export class A2uiComponentBuilder {
+  builder?: WrappedBuilder<[A2uiComponentContext]>;
+}
+
+const BUILTINS: string[] = [
+  'text', 'markdown', 'button', 'buttonGroup', 'card', 'column', 'row',
+  'input', 'list', 'divider', 'progress', 'badge', 'image', 'spacer',
+  'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table', 'modal'
+];
 
 /** 组件目录：白名单、扩展注册和属性级校验规则。 */
 export class ComponentCatalog {
@@ -118,12 +133,7 @@ export class ComponentCatalog {
   private propRules: Map<string, string[]> = new Map();
 
   constructor() {
-    const builtins: string[] = [
-      'text', 'markdown', 'button', 'buttonGroup', 'card', 'column', 'row',
-      'input', 'list', 'divider', 'progress', 'badge', 'image', 'spacer',
-      'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table'
-    ];
-    for (const type of builtins) {
+    for (const type of BUILTINS) {
       this.builders.set(type, new A2uiComponentBuilder());
     }
     this.propRules.set('text', ['text', 'content', 'color', 'fontSize', 'bold']);
@@ -148,13 +158,33 @@ export class ComponentCatalog {
   }
 
   register(type: string, builder: A2uiComponentBuilder, allowedProps: string[] = []): void {
-    if (type.trim().length === 0) {
-      throw new Error('A2UI component type cannot be empty');
+    if (this.isBuiltin(type) || A2uiV09.componentNames().includes(type) ||
+      !/^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(type) || ['constructor', 'prototype'].includes(type)) {
+      throw new Error('Invalid or reserved A2UI component type');
+    }
+    if (allowedProps.length > 64 || allowedProps.some((key: string) =>
+      !/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(key) ||
+      ['constructor', 'prototype', 'id', 'component', 'styles', 'children', 'child', 'checks', 'action'].includes(key))) {
+      throw new Error('Invalid or reserved component property');
     }
     this.builders.set(type, builder);
-    if (allowedProps.length > 0) {
-      this.propRules.set(type, allowedProps);
+    this.propRules.set(type, allowedProps.slice());
+  }
+
+  // Adapted from A2UIRender CustomComponentFactory (Huawei Device Co., Ltd., Apache-2.0).
+  // Keep the builder map local to a catalog and require an explicit property list.
+  registerComponent(type: string, builder: WrappedBuilder<[A2uiComponentContext]>, allowedProps: string[]): void {
+    const entry = new A2uiComponentBuilder();
+    entry.builder = builder;
+    this.register(type, entry, allowedProps);
+  }
+
+  customNames(): string[] {
+    const result: string[] = [];
+    for (const name of this.builders.keys()) {
+      if (this.builders.get(name)?.builder) { result.push(name); }
     }
+    return result;
   }
 
   unregister(type: string): void {
@@ -173,43 +203,41 @@ export class ComponentCatalog {
   }
 
   isBuiltin(type: string): boolean {
-    return ['text', 'markdown', 'button', 'buttonGroup', 'card', 'column', 'row',
-      'input', 'list', 'divider', 'progress', 'badge', 'image', 'spacer',
-      'datePicker', 'dateTime', 'confirm', 'checkbox', 'icon', 'slider', 'choicePicker', 'tabs', 'table'].indexOf(type) >= 0;
+    return BUILTINS.includes(type);
   }
 
   allowedProps(type: string): string[] {
-    return this.propRules.get(type) ?? [];
+    return this.propRules.get(type)?.slice() ?? [];
   }
 }
 
 /** 解析操作消息，结构错误抛出 Error。 */
 export class A2uiParser {
-  static parse(input: string): A2uiMessage[] {
+  static parse(input: string, catalog?: ComponentCatalog): A2uiMessage[] {
     let value: Object;
     try {
       value = JSON.parse(input) as Object;
     } catch (e) {
       throw new Error(`Invalid A2UI JSON: ${e}`);
     }
-    return A2uiParser.parseValue(value);
+    return A2uiParser.parseValue(value, catalog);
   }
 
-  static parseValue(value: Object): A2uiMessage[] {
+  static parseValue(value: Object, catalog?: ComponentCatalog): A2uiMessage[] {
     const raw: Object[] = Array.isArray(value) ? value as Object[] : [value];
     if (raw.length > 1024) { throw new Error('Too many A2UI messages'); }
     const result: A2uiMessage[] = [];
     for (const item of raw) {
-      result.push(A2uiParser.toMessage(item));
+      result.push(A2uiParser.toMessage(item, catalog));
     }
     return result;
   }
 
-  private static toMessage(value: Object): A2uiMessage {
+  private static toMessage(value: Object, catalog?: ComponentCatalog): A2uiMessage {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) { throw new Error('Expected an A2UI message'); }
     const item = value as Record<string, Object>;
     if (item['op'] === undefined) {
-      const command = A2uiV09.decode(item);
+      const command = A2uiV09.decode(item, catalog?.customNames());
       const result: A2uiMessage = { version: 'v0.9', catalogCommand: true, surfaceId: command.surfaceId,
         op: A2uiOp.CREATE_SURFACE };
       if (command.name === 'updateComponents') {
@@ -416,6 +444,15 @@ export class A2uiValidator {
       return;
     }
     const allowed = catalog.allowedProps(component.type);
+    const custom = !catalog.isBuiltin(component.type);
+    if (component.type === 'modal' && (!scoped || component.children.length !== 2 ||
+      component.children[0] === component.children[1] || component.templatePath !== undefined)) {
+      errors.push('Modal requires distinct trigger and content components');
+    }
+    if (custom && (component.children.length > 0 || component.templatePath !== undefined ||
+      (scoped && !catalog.getBuilder(component.type)?.builder))) {
+      errors.push('Expected a registered leaf component');
+    }
     for (const key of component.props.keys()) {
       try {
         const value = component.props.get(key);
@@ -424,11 +461,11 @@ export class A2uiValidator {
           if (!A2uiChoices.valid(value, component.options ?? [], component.props.get('multiple') === true)) {
             errors.push('Invalid selection');
           }
-        } else if (scoped && value !== undefined) { A2uiV09.property(value); }
+        } else if ((scoped || custom) && value !== undefined) { A2uiV09.property(value); }
         else { A2uiBinding.validate(value); }
       } catch (e) { errors.push((e as Error).message); }
     }
-    if (allowed.length > 0) {
+    if (allowed.length > 0 || custom || component.type === 'modal') {
       for (const key of component.props.keys()) {
         if (allowed.indexOf(key) < 0) {
           errors.push(`property ${key} is not allowed on ${component.type}`);
@@ -552,7 +589,7 @@ export class A2uiSurfaceStore {
 
   applyJson(input: string): A2uiValidationResult[] {
     try {
-      const messages = A2uiParser.parse(input);
+      const messages = A2uiParser.parse(input, this.catalog);
       return messages.map((message: A2uiMessage) => this.apply(message));
     } catch (e) {
       return [{ valid: false, errors: [`A2UI parse error: ${e}`] }];

@@ -10,11 +10,16 @@ export class DemoConfig {
   static apiKey: string = '';
   static model: string = 'deepseek-chat';
 
+  static readCard(context: common.Context, name: string): string {
+    return util.TextDecoder.create('utf-8')
+      .decodeToString(context.resourceManager.getRawFileContentSync('cards/' + name + '.json'));
+  }
+
   static createTransport(context: common.Context): ChatTransport {
     if (DemoConfig.useMock || DemoConfig.apiKey.trim().length === 0) {
-      const read = (name: string): string => util.TextDecoder.create('utf-8')
-        .decodeToString(context.resourceManager.getRawFileContentSync('cards/' + name + '.json'));
-      const replies = new DemoReplies(read('packing'), read('train'), read('route'), read('signup'), read('schedule'));
+      const read = (name: string): string => DemoConfig.readCard(context, name);
+      const replies = new DemoReplies(read('packing'), read('train'), read('route'), read('signup'),
+        read('schedule'), read('journey'));
       return new MockTransport(30, (request: ChatRequest) => replies.reply(request));
     }
     return new OpenAiCompatibleProvider({

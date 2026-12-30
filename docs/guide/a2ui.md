@@ -2,7 +2,9 @@
 
 `@arkgenie/genui` 把 JSON 消息渲染成 ArkUI 组件。可以在对话里显示卡片，也可以单独使用 `A2uiSurfaceView`。支持 A2UI v0.9 的一部分消息和原有的 `op` 格式。
 
-[预约示例](../../entry/src/main/resources/rawfile/cards/basic.json)使用 [Basic v0.9 目录](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/catalog.json)。`createSurface` 指定 `catalogId`，单选值使用数组，按钮通过 `child` 引用文字。其他演示卡片使用了 `styles` 等扩展，路线对比还使用 `Markdown` 和 `Table`。在只接受 Basic 的服务端，请从预约示例开始。
+[预约示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/basic.json)和[行程确认](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/basic-modal.json)使用 [Basic v0.9 目录](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/catalog.json)。`createSurface` 指定 `catalogId`，单选值使用数组，按钮通过 `child` 引用文字。其他示例用了 `styles` 等扩展。路线对比还用了 `Markdown` 和 `Table`，高铁车次使用宿主注册的 `FareBadge`。
+
+HAR 压缩包保留了示例的目录结构。离线查看时，可在 `entry/src/main/resources/rawfile/cards/` 找到全部 JSON，在 `entry/src/main/ets/pages/DemoCatalog.ets` 查看票价组件，在 `entry/src/main/ets/config/DemoReplies.ets` 查看提交回调。
 
 ## 在对话中显示卡片
 
@@ -54,6 +56,7 @@ function handleAction(messageId: string, action: A2uiAction, card: A2uiRendererC
 | `Row`、`Column`、`Card`、`List` | `children` 可以是 ID 数组或列表模板。`Card` 也可以用 `child` 指定一个子组件 |
 | `Text`、`Markdown` | 分别使用 `text` 和 `content`。卡片内 Markdown 复用聊天渲染器 |
 | `Button` | `child` 或 `text` 指定内容，`action.event` 或 `action.functionCall` 指定动作，`enabled` 控制可用性 |
+| `Modal` | `trigger` 引用打开入口，`content` 引用弹窗内容。两者使用不同的组件 ID |
 | `TextField`、`CheckBox`、`Slider` | `value` 绑定字符串、布尔值或数值。输入先回写，再发送事件 |
 | `DateTimeInput` | `enableDate` 与 `enableTime` 至少打开一项。`value` 使用 ISO 日期、时间或日期时间字符串，可绑定 `min` 和 `max` |
 | `ChoicePicker` | `mutuallyExclusive` 单选，`multipleSelection` 多选。`options` 中每项含 `label` 和唯一的 `value`。推荐用数组，单选也兼容旧的字符串绑定 |
@@ -113,6 +116,74 @@ function signupEvent(action: A2uiAction): string | undefined {
 
 `actionMessage` 将具名 `press` 编码为 v0.9 客户端事件，字段含 `name`、`surfaceId`、`sourceComponentId`、ISO 时间戳和已解析的 `context`。仅复制按钮声明的上下文。发送前应按业务规则筛选字段并重新校验。`change` 和 `functionRequest` 留在本地处理，库没有内置提交请求。
 
+### 确认与异步提交
+
+[行程确认](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/basic-modal.json)中，`root` 引用 `review`，页面上只显示入口「查看行程详情」。点击后才显示 `details`。用 `Button` 作入口时仍会检查 `enabled` 和 `checks`，打开动作由组件本地处理。业务事件放在弹窗内的确认按钮上。
+
+```json
+{"id":"review","component":"Modal","trigger":"open","content":"details"}
+```
+
+下面的回调可传给 `ChatView.onCardAction`。它只接受行程确认按钮的原始事件，用本地异步函数模拟成功。接入服务端时，在函数中核验参数、发送请求，并只返回允许回写的字段。
+
+```ts
+import { A2uiAction, A2uiActionType, A2uiClientMessage, A2uiRendererController } from '@arkgenie/genui';
+
+function confirmTrip(_id: string, event: A2uiAction, card: A2uiRendererController): void {
+  if (event.surfaceId !== 'trip' || event.componentId !== 'confirm' ||
+    event.type !== A2uiActionType.PRESS || event.name !== 'trip.confirm' || !card.modalContent('trip')) {
+    return;
+  }
+  card.submit(event, async (message: A2uiClientMessage): Promise<Record<string, Object>> => {
+    const time = message.action.context['time'];
+    if (time !== '周六 10:05') { throw new Error('未知班次'); }
+    const patch: Record<string, Object> = {};
+    patch['status'] = '已确认 · ' + time;
+    return patch;
+  }, '行程未保存，请重试。');
+}
+```
+
+每个 Surface 同时只处理一次提交。`submit` 返回 `Promise<A2uiSubmitStatus>`。
+
+| 状态 | 卡片行为 |
+| --- | --- |
+| `APPLIED` | 按根对象字段更新数据，关闭弹窗 |
+| `BUSY` | 已有请求在执行，跳过重复提交 |
+| `FAILED` | 请求失败或回写被拒绝，保留输入，显示宿主提供的提示，按钮可重新提交 |
+| `STALE` | 事件已失效或响应迟到，跳过回写 |
+
+请直接传入该卡片最近一次 `press` 的事件对象。按系统返回、点遮罩或关闭按钮都会取消当前弹窗的回写。更新卡片数据、替换组件、卸载视图或切换对话也会使在途结果失效。服务端的请求可能仍会执行，实际业务需由宿主处理超时、取消和幂等。
+
+独立使用时，`openModal(surfaceId, id, scope)` 打开已挂载的弹窗，`dismissModal(surfaceId)` 关闭弹窗，`cancelSubmit(surfaceId)` 丢弃该卡片的提交结果。`ChatView` 自动跟踪会话切换。独立宿主可在提交前用 `setActionGuard` 提供额外的有效性检查。
+
+### 自定义叶组件
+
+在创建页面时注册一次。组件由宿主编译，消息只提供名称和数据。以下代码接收 [高铁示例](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/resources/rawfile/cards/journey.json) 的座席和票价，完整样式见 [DemoCatalog.ets](https://github.com/GeorgeGcs/ArkGenie/blob/v1.2.0/entry/src/main/ets/pages/DemoCatalog.ets)。
+
+```ts
+import { A2uiComponentContext, ComponentCatalog } from '@arkgenie/genui';
+
+@Builder
+function fareBadge(context: A2uiComponentContext): void {
+  Text(String(context.props['seat'] ?? '') + ' · ¥' + String(context.props['price'] ?? '—'))
+}
+
+function createCatalog(): ComponentCatalog {
+  const catalog = new ComponentCatalog();
+  catalog.registerComponent('FareBadge', wrapBuilder(fareBadge), ['seat', 'price']);
+  return catalog;
+}
+```
+
+把 `createCatalog()` 的返回值保存为页面字段，传给 `ChatView({ controller: this.chat, enableCards: true, cardCatalog: this.catalog })`。独立渲染时用 `new A2uiRendererController(this.catalog)`。使用 `A2uiClient.instruction(events, this.catalog)` 可同时告知模型可用组件和字段。
+
+```json
+{"id":"fare","component":"FareBadge","seat":"二等座","price":{"path":"/price"}}
+```
+
+自定义组件不能覆盖内置类型，不接收子组件或动作定义。`context` 提供 `surfaceId`、`componentId`、列表项 `scope` 和本次解析的 `props`。只传递注册字段里的字符串、数字和布尔值。未注册的类型或未声明的属性会使该卡片回退到原文。切换一组组件时，给 `ChatView` 传入新的目录实例。
+
 ### 日期和格式化
 
 `DateTimeInput` 的日期、纯时间和组合模式分别使用 `2027-01-02`、`16:00` 和 `2027-01-02T08:30:00`。未选择时用空字符串，界面精确到分钟。`min` 和 `max` 与控件使用相同模式。组合模式保留原值中的 `Z` 或数字偏移，按输入的钟面时间显示，不跨时区换算。`formatDate` 可使用 `yyyy-MM-dd HH:mm`、`E, MMM d` 等模式，月份和星期名称为英文。
@@ -128,10 +199,11 @@ function signupEvent(action: A2uiAction): string | undefined {
 }
 ```
 
-模板最长 8192 个 UTF-16 单元、最多 64 处插值，输出最多 16384 个单元。内置调用的 `value` 使用路径绑定。校验和格式化均不执行任意脚本或自定义正则。暂不支持 `Modal`、音视频播放器与自定义网格。
+模板最长 8192 个 UTF-16 单元、最多 64 处插值，输出最多 16384 个单元。内置调用的 `value` 使用路径绑定。校验和格式化均不执行任意脚本或自定义正则。暂不支持音视频播放器与自定义网格。
 
 ### 分片与降级
 
+- `new A2uiCardStream(catalog)` 接收单张卡片的增量文本。逐段调用 `feed(chunk)`，最后调用 `end()`。成功后检查 `deleted`，再用 `controller` 和 `surfaceId` 渲染。异常时丢弃本次实例。示例的调试页仅在整张卡片通过校验后替换上次预览。
 - `ChatContentParser.update(content, streaming, cardOnly)` 接收累计正文。`cardOnly` 默认为 `false`。已有结构化消息可用 `MessageContentType.CARD`，此时无需代码围栏。普通 JSON 代码块和用户输入不会变成可交互卡片。
 - `A2uiStream.feed(chunk)` 接收增量文本，支持 JSON 对象、数组、相邻对象和换行分隔的消息。`end()` 检查是否完整。每次回调交付一个完整 JSON 对象或数组，可交给 `controller.applyJson()`。
 - 一条回复最多处理 8 个卡片围栏。每个围栏只接受一个 `surfaceId`，上限为 262144 个 UTF-16 单元和 256 条操作。生成中可以预览，围栏完整后才接受操作。格式错误、超限或中途停止的未完成卡片显示为代码。
@@ -190,7 +262,7 @@ const errors = controller.applyJson(JSON.stringify([
 
 `op` 格式可使用 `text`、`markdown`、`button`、`buttonGroup`、`card`、`column`、`row`、`input`、`list`、`divider`、`progress`、`badge`、`image`、`spacer`、`datePicker`、`checkbox`、`slider`、`icon` 和 `confirm`。页签、表格和选择器的结构化定义请使用 v0.9 消息。
 
-`ComponentCatalog` 检查组件类型；配置了属性列表的类型只接受列表内的属性。目录注册与 ArkUI 渲染映射分别实现，注册新类型后仍需提供对应视图。当前校验不等同于完整的属性类型 schema 校验。
+`ComponentCatalog` 检查组件类型和属性名。渲染自定义组件请使用 [`registerComponent`](#自定义叶组件) 同时提供视图和允许的字段。宿主仍需检查业务字段的类型和取值。
 
 单独使用控制器时，调用 `setActionListener()` 接收动作。手动构造 `A2uiAction` 时需带上 `surfaceId`。
 

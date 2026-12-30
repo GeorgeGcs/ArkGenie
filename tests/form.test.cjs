@@ -262,7 +262,8 @@ test('action serialization snapshots event context and refuses changes or functi
 
 test('catalog instructions use supported names and emit a parseable example', () => {
   const caps=Client.capabilities();
-  assert.equal(caps.components.length,17);
+  assert.equal(caps.components.length,18);
+  assert.ok(caps.components.includes('Modal'));
   caps.components.length=0;
   assert.ok(Client.capabilities().components.includes('Button'));
   const readOnly=Client.instruction();

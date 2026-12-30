@@ -10,7 +10,7 @@ if (!root) throw new Error('Usage: node tests/verify-agenui.cjs <AGenUI checkout
 const samples = path.join(root,'samples/protocols');
 const stories = path.join(root,'playground/resource/stories/A2UI Show');
 const names = ['Button','Card','CheckBox','ChoicePicker','Column','Divider','Icon','Image',
-  'List','Markdown','Row','Slider','Table','Tabs','Text','TextField'];
+  'List','Markdown','Modal','Row','Slider','Table','Tabs','Text','TextField'];
 let checks = 0;
 let actions = 0;
 
@@ -42,6 +42,12 @@ function verify(directory) {
       }
     }
     if (node.type==='button') ctrl.press(id,node.id,scope);
+    if (node.type==='modal') {
+      assert.equal(ctrl.openModal(id,node.id,scope),true);
+      assert.equal(ctrl.modalContent(id),children[1]);
+      ctrl.dismissModal(id);
+      assert.equal(ctrl.modalContent(id),undefined);
+    }
     if (node.options) {
       node.options.forEach(option => assert.ok(ctrl.optionLabel(id,option,scope)));
       assert.deepEqual(ctrl.selectOption(id,node.id,node.options.length-1,scope),[]);

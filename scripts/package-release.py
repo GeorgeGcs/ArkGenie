@@ -121,6 +121,8 @@ def assemble():
     require(licenses and cards, 'Missing licenses or demo cards')
     files.update(licenses)
     files.update(cards)
+    for path in ('entry/src/main/ets/pages/DemoCatalog.ets', 'entry/src/main/ets/config/DemoReplies.ets'):
+        files[path] = read_text_file(ROOT / path)
     files.update(examples())
     for module in MODULES:
         name = module.replace('-', '_') + '.har'

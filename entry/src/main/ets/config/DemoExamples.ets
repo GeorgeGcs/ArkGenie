@@ -35,7 +35,7 @@ export const cards: DemoExample[] = [
     icon: () => $r('sys.symbol.checkmark_square'), color: '#00866B'
   },
   {
-    title: '高铁车次', detail: '切换班次，确认出发时间', prompt: '武汉到长沙有哪些高铁？',
+    title: '高铁车次', detail: '弹窗核对行程，提交与重试', prompt: '武汉到长沙有哪些高铁？',
     icon: () => $r('sys.symbol.train_ticket'), color: '#1765E9'
   },
   {

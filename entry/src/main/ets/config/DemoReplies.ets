@@ -1,5 +1,5 @@
 import { ChatRequest } from '@arkgenie/core';
-import { A2uiAction, A2uiActionType, A2uiClient, A2uiOp, A2uiRendererController } from '@arkgenie/genui';
+import { A2uiAction, A2uiActionType, A2uiClient, A2uiClientMessage, A2uiOp, A2uiRendererController } from '@arkgenie/genui';
 
 const MARKDOWN: string = '### 周六徒步安排\n\n' +
   '| 徒步路段 | 里程 |\n| :--- | ---: |\n' +
@@ -42,13 +42,16 @@ export class DemoReplies {
   private route: string;
   private signup: string;
   private schedule: string;
+  private journey: string;
 
-  constructor(packing: string, train: string, route: string, signup: string = '', schedule: string = '') {
+  constructor(packing: string, train: string, route: string, signup: string = '', schedule: string = '',
+    journey: string = '') {
     this.packing = frames(packing);
     this.train = frames(train);
     this.route = frames(route);
     this.signup = signup ? frames(signup) : '';
     this.schedule = schedule ? frames(schedule) : '';
+    this.journey = journey ? frames(journey) : '';
   }
 
   reply(request: ChatRequest): string {
@@ -59,6 +62,7 @@ export class DemoReplies {
     if (/长代码|typescript/i.test(prompt)) { return CODE_SAMPLE; }
     if (/路线|对比/.test(prompt)) { return this.route; }
     if (/车次|车票|高铁|长沙/.test(prompt)) {
+      if (this.journey) { return '周六有两班高铁可选，票价仅供演示。\n\n' + this.journey; }
       return '这里有两班武汉到长沙的高铁可选。\n\n' + this.train + '\n\n以上为本地示例，不会订票。';
     }
     if (/行李|清单|装备|行囊/.test(prompt)) {
@@ -67,10 +71,48 @@ export class DemoReplies {
     return MARKDOWN;
   }
 
+  private static journeyAction(action: A2uiAction, controller: A2uiRendererController): void {
+    const id = action.surfaceId;
+    if (action.type === A2uiActionType.FUNCTION_REQUEST && action.name === 'journey.next' &&
+      action.componentId === 'next') {
+      const later = action.context?.['current'] === '08:10';
+      const patch: Record<string, Object> = {};
+      patch['depart'] = later ? '10:05' : '08:10';
+      patch['arrive'] = later ? '11:35' : '09:35';
+      patch['price'] = later ? 159 : 164.5;
+      patch['caption'] = later ? '周六出发   ·   1 小时 30 分钟' : '周六出发   ·   1 小时 25 分钟';
+      patch['status'] = later ? '第 2 班，共 2 班' : '第 1 班，共 2 班';
+      patch['canConfirm'] = true;
+      patch['reviewLabel'] = '核对行程';
+      patch['simulate'] = false;
+      controller.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, data: patch });
+      return;
+    }
+    if (action.type !== A2uiActionType.PRESS || action.name !== 'journey.confirm' ||
+      action.componentId !== 'confirm' || !controller.modalContent(id)) { return; }
+    const retry = controller.submitError(id, action.componentId).length > 0;
+    controller.submit(action, async (message: A2uiClientMessage): Promise<Record<string, Object>> => {
+      const context = message.action.context;
+      const time = context['time'];
+      if (time !== '08:10' && time !== '10:05') { throw new Error('Unknown departure'); }
+      await new Promise<void>((resolve) => { setTimeout(resolve, 1500); });
+      if (context['simulate'] === true && !retry) { throw new Error('Simulated timeout'); }
+      const patch: Record<string, Object> = {};
+      patch['status'] = '已确认 · 周六 ' + time + ' 从武汉出发';
+      patch['canConfirm'] = false;
+      patch['reviewLabel'] = '已确认';
+      return patch;
+    }, '模拟超时，行程尚未保存。请重新提交。');
+  }
+
   static handle(_messageId: string, action: A2uiAction, controller: A2uiRendererController): void {
     const id = action.surfaceId;
     const surface = controller.surface(id);
     if (!surface) { return; }
+    if (id === 'journey') {
+      DemoReplies.journeyAction(action, controller);
+      return;
+    }
     if (id === 'signup') {
       if (action.type === A2uiActionType.CHANGE) {
         if (surface.data['status'] !== '本地演示，信息仅在本机处理。') {

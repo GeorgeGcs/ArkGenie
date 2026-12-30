@@ -4,6 +4,7 @@ import { cards, DemoExample, markdown } from '../config/DemoExamples';
 export struct DemoGallery {
   @Event onSelect: (example: DemoExample) => void = () => {};
   @Event onHistory: () => void = () => {};
+  @Event onPlayground: () => void = () => {};
 
   @Builder
   heading(title: string): void {
@@ -80,7 +81,18 @@ export struct DemoGallery {
             this.feature(item)
           }, (item: DemoExample) => item.title)
         }.width('100%').margin({ bottom: 22 })
-        this.heading('生成式 UI')
+        Row() {
+          Text('生成式 UI').fontSize(19).fontWeight(FontWeight.Bold).fontColor('#171A20')
+          Blank()
+          Button({ type: ButtonType.Normal }) {
+            Row({ space: 5 }) {
+              SymbolGlyph($r('sys.symbol.code')).fontSize(16).fontColor(['#1558BE'])
+              Text('卡片调试').fontSize(14).fontColor('#1558BE').fontWeight(FontWeight.Medium)
+            }
+          }
+          .height(34).backgroundColor(Color.Transparent).padding({ left: 8, right: 4 })
+          .onClick(() => this.onPlayground())
+        }.width('100%').padding({ left: 4, bottom: 8 })
         Column() {
           ForEach(cards, (item: DemoExample, index: number) => {
             if (index > 0) {
