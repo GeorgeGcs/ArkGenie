@@ -26,9 +26,15 @@ export class A2uiChoices {
     return selected;
   }
 
-  static valid(value: Object): boolean {
-    if (typeof value === 'string') { return true; }
-    return Array.isArray(value) && value.length <= 128 &&
-      (value as Object[]).every((item: Object) => typeof item === 'string');
+  static valid(value: Object, options: A2uiOption[], multiple: boolean): boolean {
+    if (typeof value === 'string') {
+      return value === '' || options.some((option: A2uiOption) => option.value === value);
+    }
+    if (!Array.isArray(value) || value.length > (multiple ? options.length : 1)) { return false; }
+    const allowed = new Set<string>(options.map((option: A2uiOption) => option.value));
+    for (const item of value as Object[]) {
+      if (typeof item !== 'string' || !allowed.delete(item)) { return false; }
+    }
+    return true;
   }
 }

@@ -1,6 +1,6 @@
 {
   "name": "@arkgenie/rich-markdown",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Optional HarmonyOS Markdown renderer for ArkGenie",
   "main": "Index.ets",
   "author": "arkgenie",

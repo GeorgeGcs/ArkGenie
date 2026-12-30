@@ -24,6 +24,21 @@ export interface A2uiInstance {
   touched?: boolean;
 }
 
+@ObservedV2
+class RenderItem implements A2uiInstance {
+  node: A2uiComponentNode;
+  scope: string;
+  @Trace children: A2uiInstance[];
+  input?: Object;
+  touched?: boolean;
+
+  constructor(node: A2uiComponentNode, scope: string, children: A2uiInstance[]) {
+    this.node = node;
+    this.scope = scope;
+    this.children = children;
+  }
+}
+
 /** 展开列表时父项的路径只传给当前分支，子模板可在不同列表中重复使用。 */
 export class A2uiLayout {
   private count: number = 0;
@@ -42,6 +57,49 @@ export class A2uiLayout {
   sameShape(other: A2uiLayout): boolean {
     return this.lengths.length === other.lengths.length &&
       this.lengths.every((size: number, index: number) => size === other.lengths[index]);
+  }
+
+  // 候选图通过全部校验后才复用旧控件。保持同一输入节点，避免更新相邻文本时丢焦点。
+  reconcile(previous: A2uiLayout, reset: (scope: string) => boolean = () => false): void {
+    this.reuse(this.roots, previous.roots, previous, reset);
+  }
+
+  private reuse(items: A2uiInstance[], oldItems: A2uiInstance[], previous: A2uiLayout,
+    reset: (scope: string) => boolean): void {
+    const siblings = new Map<string, A2uiInstance>();
+    for (const old of oldItems) { siblings.set(old.scope.length + ':' + old.scope + old.node.id, old); }
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.scope && reset(item.scope)) { continue; }
+      const key = item.scope.length + ':' + item.scope + item.node.id;
+      const old = siblings.get(key);
+      if (item.children.length) { this.reuse(item.children, old?.children ?? [], previous, reset); }
+      if (old && old.node === item.node) {
+        if (old.children.length !== item.children.length ||
+          item.children.some((child: A2uiInstance, index: number) => child !== old.children[index])) {
+          old.children = item.children;
+        }
+        items[i] = old;
+        if (this.inputs.has(key)) { this.inputs.set(key, old); }
+        if (this.buttons.has(key)) { this.buttons.set(key, old); }
+      } else {
+        const field = previous.inputs.get(key) ?? previous.buttons.get(key);
+        if (field && field.node === item.node) {
+          item.input = field.input;
+          item.touched = field.touched;
+        }
+      }
+    }
+  }
+
+  hasReplacedRows(reset: (scope: string) => boolean): boolean {
+    for (const item of this.inputs.values()) {
+      if (item.scope && reset(item.scope)) { return true; }
+    }
+    for (const item of this.buttons.values()) {
+      if (item.scope && reset(item.scope)) { return true; }
+    }
+    return false;
   }
 
   dependsOnData(): boolean {
@@ -88,7 +146,9 @@ export class A2uiLayout {
     if (node.type === 'choicePicker') {
       this.hasBoundInputs = true;
       const value = A2uiLayout.resolve(node.props.get('value'), surface.data, scope);
-      if (value !== undefined && !A2uiChoices.valid(value)) { throw new Error('Invalid selection'); }
+      if (value !== undefined && !A2uiChoices.valid(value, node.options ?? [], node.props.get('multiple') === true)) {
+        throw new Error('Invalid selection');
+      }
     }
     if (scope) {
       for (const path of node.textFormat?.paths ?? []) { A2uiBinding.pointer(path, scope); }
@@ -127,7 +187,7 @@ export class A2uiLayout {
     } else {
       for (const child of node.children) { this.visit(surface, child, scope, next, children); }
     }
-    const instance: A2uiInstance = { node, scope, children };
+    const instance = new RenderItem(node, scope, children);
     if (['choicePicker', 'tabs', 'input', 'dateTime', 'slider', 'checkbox'].includes(node.type)) {
       this.inputs.set(scope.length + ':' + scope + id, instance);
     }

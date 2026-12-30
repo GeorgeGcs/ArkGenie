@@ -6,6 +6,8 @@ import { submitComposerDraft } from './ComposerSubmission';
 @ComponentV2
 export struct Composer {
   @Param isGenerating: boolean = false;
+  @Param inputEnabled: boolean = true;
+  @Param draftKey: Object | undefined = undefined;
   @Param theme: ChatTheme = ChatTheme.default();
   @Param placeholder: string = '给 ArkGenie 发送消息';
   @Param enableVoice: boolean = false;
@@ -22,6 +24,20 @@ export struct Composer {
   @Event onAttachment: () => void = () => {
   };
   @Local private inputText: string = '';
+  private drafts: WeakMap<Object, string> = new WeakMap();
+  private activeKey?: Object;
+
+  aboutToAppear(): void {
+    this.activeKey = this.draftKey;
+  }
+
+  @Monitor('draftKey')
+  switchDraft(): void {
+    if (this.activeKey === this.draftKey) { return; }
+    if (this.activeKey) { this.drafts.set(this.activeKey, this.inputText); }
+    this.activeKey = this.draftKey;
+    this.inputText = this.activeKey ? (this.drafts.get(this.activeKey) ?? '') : '';
+  }
 
   @Builder
   accessory(icon: Resource, label: string, action: () => void): void {
@@ -31,6 +47,7 @@ export struct Composer {
     .width(38).height(38)
     .backgroundColor(Color.Transparent)
     .accessibilityText(label)
+    .enabled(this.inputEnabled)
     .onClick(action)
   }
 
@@ -44,6 +61,7 @@ export struct Composer {
           this.accessory($r('sys.symbol.paperclip'), '添加附件', () => this.onAttachment())
         }
         TextArea({ text: $$this.inputText, placeholder: this.placeholder })
+          .enabled(this.inputEnabled)
           .layoutWeight(1)
           .constraintSize({ minHeight: 40, maxHeight: 120 })
           .fontSize(this.theme.fontSize)
@@ -74,7 +92,7 @@ export struct Composer {
           }
           .width(38).height(38)
           .backgroundColor(this.inputText.trim().length > 0 ? this.theme.userBubbleColor : this.theme.codeBlockBackground)
-          .enabled(this.inputText.trim().length > 0)
+          .enabled(this.inputEnabled && this.inputText.trim().length > 0)
           .accessibilityText('发送')
           .onClick(() => {
             this.handleSend();
@@ -93,6 +111,7 @@ export struct Composer {
   }
 
   private handleSend(): void {
+    if (!this.inputEnabled) { return; }
     this.inputText = submitComposerDraft(this.inputText, this.isGenerating, (text: string): boolean => {
       const send = this.trySend;
       if (send !== undefined) {

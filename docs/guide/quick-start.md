@@ -4,7 +4,7 @@
 
 在 DevEco Studio 6.x 中打开仓库根目录并同步依赖。工程使用 SDK 26，最低兼容版本为 `6.0.0(20)`，具体配置见根目录 `build-profile.json5`。
 
-选择 `entry` 模块运行，也可以在模拟器安装 [1.1.0 示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-Demo-unsigned.hap)。示例默认用 `MockTransport` 将本地回复分片发送，无需 API Key。首页提供以下 8 个入口。
+选择 `entry` 模块运行，也可以在模拟器安装 [1.1.1 示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-Demo-unsigned.hap)。示例默认用 `MockTransport` 将本地回复分片发送，无需 API Key。首页提供以下 8 个入口。
 
 | 点选 | 可验证的行为 |
 | --- | --- |
@@ -41,6 +41,8 @@ struct Index {
       ChatView({
         controller: this.controller,
         enableCards: true,
+        showMessageActions: false,
+        showFeedback: false,
         suggestedPrompts: ['如何接入模型服务？']
       })
         .layoutWeight(1)

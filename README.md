@@ -2,13 +2,13 @@
 
 HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown、数学公式和可交互的 ArkUI 卡片。
 
-**[下载 1.1.0](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例) · [构建发行包](#构建发行包)
+**[下载 1.1.1](#下载发行包)** · [接入应用](#接入应用) · [Markdown 渲染](docs/guide/api.md#增强-markdown) · [动态卡片协议](docs/guide/a2ui.md) · [运行示例](#运行示例) · [构建发行包](#构建发行包)
 
 | 示例首页 | Markdown | 生成式 UI |
 | :---: | :---: | :---: |
 | [![首页按 Markdown 和生成式 UI 展示八个示例](docs/images/gallery.jpeg)](docs/images/gallery.jpeg) | [![表格、任务项、数学公式和 TypeScript 语法高亮](docs/images/markdown-rich.jpeg)](docs/images/markdown-rich.jpeg) | [![在一条回复中勾选徒步装备和切换车次](docs/images/chat-cards.jpeg)](docs/images/chat-cards.jpeg) |
 
-截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。[下载示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-Demo-unsigned.hap)即可离线体验全部 8 个示例，也可以[从源码运行](#运行示例)。
+截图来自 HarmonyOS 6.0.2（API 22）手机模拟器。[下载示例应用](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-Demo-unsigned.hap)即可离线体验全部 8 个示例，也可以[从源码运行](#运行示例)。
 
 ## Markdown
 
@@ -36,17 +36,17 @@ HarmonyOS 原生对话组件库。一条流式回复可以同时展示 Markdown�
 
 ## 下载发行包
 
-**ArkGenie 1.1.0** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.0)
+**ArkGenie 1.1.1** · [GitHub Release](https://github.com/GeorgeGcs/ArkGenie/releases/tag/v1.1.1)
 
-2026 年 12 月 29 日更新了同版本的示例应用和 HAR。此前下载过 1.1.0 的用户，请重新下载所需文件，并用本次发布的 `SHA256SUMS` 校验。
+1.1.1 修复会话切换、重新生成和表单局部更新时的状态问题。原生 Markdown 可增量读取长代码块。接入 A2UI Basic 时可直接使用[预约示例](entry/src/main/resources/rawfile/cards/basic.json)，样式扩展见[组件目录](docs/guide/a2ui.md)。
 
 | 文件 | 用途 | 下载 |
 | --- | --- | --- |
-| `ArkGenie-1.1.0-HAR.zip` | 四个编译好的 HAR、两套接入配置和示例数据 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-HAR.zip) |
-| `ArkGenie-1.1.0-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/ArkGenie-1.1.0-Demo-unsigned.hap) |
-| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.0/SHA256SUMS) |
+| `ArkGenie-1.1.1-HAR.zip` | 四个编译好的 HAR、两套接入配置和示例数据 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-HAR.zip) |
+| `ArkGenie-1.1.1-Demo-unsigned.hap` | 离线体验示例，模拟器可安装，真机需签名 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/ArkGenie-1.1.1-Demo-unsigned.hap) |
+| `SHA256SUMS` | 核对 ZIP 和 HAP 的 SHA-256 | [GitHub](https://github.com/GeorgeGcs/ArkGenie/releases/download/v1.1.1/SHA256SUMS) |
 
-接入已有工程请下载 `ArkGenie-1.1.0-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
+接入已有工程请下载 `ArkGenie-1.1.1-HAR.zip`，按下方[接入步骤](#接入应用)配置。平台自动生成的源码压缩包不含编译好的 HAR。
 
 ## 组件模块
 
@@ -123,6 +123,8 @@ struct Index {
       ChatView({
         controller: this.controller,
         enableCards: true,
+        showMessageActions: false,
+        showFeedback: false,
         suggestedPrompts: ['如何接入模型服务？']
       })
         .layoutWeight(1)
@@ -136,6 +138,8 @@ struct Index {
 默认使用原生 Markdown。选择增强配置后，按[增强 Markdown 示例](docs/guide/api.md#增强-markdown)定义 `rich`，在 `ChatView` 中设置 `markdownBuilder: rich`。`enableCards: true` 允许在回复中渲染 [`a2ui` 卡片](docs/guide/a2ui.md#在对话中显示卡片)。
 
 要使用示例应用的宽版排版，从 `@arkgenie/chat-ui` 导入 `ChatTheme`，在 `ChatView` 中设置 `theme: ChatTheme.reading()`。可通过 `emptyBuilder` 自定义没有消息时的首页。
+
+需要复制或点赞时，移除上面对应的 `false` 开关，按[消息操作示例](docs/guide/api.md#对话卡片)接入回调。没有处理函数的操作会自动隐藏。
 
 ### 连接模型服务
 

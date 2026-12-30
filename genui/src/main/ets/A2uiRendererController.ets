@@ -25,7 +25,11 @@ export class A2uiRendererController {
   }
 
   apply(message: A2uiMessage): string[] {
-    const result = this.store.apply(message);
+    return this.update(message, '');
+  }
+
+  private update(message: A2uiMessage, editingScope: string): string[] {
+    const result = this.store.apply(message, editingScope);
     if (result.valid) { this.version++; }
     return result.errors;
   }
@@ -135,14 +139,14 @@ export class A2uiRendererController {
       (node.type === 'slider' && (typeof value !== 'number' || !Number.isFinite(value))) ||
       (node.type === 'input' && (typeof value !== 'string' || value.length > 1048576)) ||
       (node.type === 'dateTime' && !this.picker(surfaceId, componentId, scope)?.accepts(value)) ||
-      (node.type === 'choicePicker' && !A2uiChoices.valid(value)) ||
+      (node.type === 'choicePicker' && !A2uiChoices.valid(value, node.options ?? [], node.props.get('multiple') === true)) ||
       (node.type === 'tabs' && (typeof value !== 'number' || !Number.isInteger(value) ||
         value < 0 || value >= (node.options?.length ?? 0)))) { return ['Invalid input value']; }
     const binding = A2uiBinding.path(node.props.get('value'));
     if (binding !== undefined) {
       try {
         const path = A2uiBinding.pointer(binding, scope);
-        const errors = this.apply({ op: A2uiOp.UPDATE_DATA, surfaceId, path, value });
+        const errors = this.update({ op: A2uiOp.UPDATE_DATA, surfaceId, path, value }, scope);
         if (errors.length > 0) { return errors; }
       } catch (e) { return [(e as Error).message]; }
     } else if (item) {

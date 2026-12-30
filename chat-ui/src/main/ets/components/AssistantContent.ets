@@ -104,7 +104,7 @@ export struct AssistantContent {
     }
   }
 
-  @Monitor('message', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache')
+  @Monitor('message', 'message.generation', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache')
   refresh(): void {
     this.detach();
     if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
@@ -187,7 +187,8 @@ export struct AssistantContent {
               streaming: this.message.isStreaming && segment === this.segments[this.segments.length - 1]
             })
           }
-        }, (segment: MessageSegment, index: number) => index + '-' + segment.part.id + '-' + segment.part.ready)
+        }, (segment: MessageSegment, index: number) =>
+          this.message.generation + '-' + index + '-' + segment.part.id + '-' + segment.part.ready)
       }
     }
     .width('100%')

@@ -58,6 +58,8 @@ export class ChatMessage {
   readonly role: MessageRole;
   @Trace content: string = '';
   @Trace status: MessageStatus = MessageStatus.IDLE;
+  /** 同一条回复每次重新生成时递增，仅用于当前进程内的视图状态。 */
+  @Trace generation: number = 0;
   @Trace errorText: string = '';
   @Trace attachments: Attachment[] = [];
   @Trace contentType: MessageContentType = MessageContentType.TEXT;
@@ -83,13 +85,12 @@ export class ChatMessage {
     const wire: WireMessage = {
       role: this.role.toString(),
       content: this.content,
-      attachments: this.attachments.length > 0 ? this.attachments : undefined
+      attachments: this.attachments.length > 0 ? this.copyAttachments() : undefined
     };
     return wire;
   }
 
-  /** 转换为会话存储使用的数据结构。 */
-  toSnapshot(): ChatMessageSnapshot {
+  private copyAttachments(): Attachment[] {
     const attachments: Attachment[] = [];
     for (const item of this.attachments) {
       attachments.push({
@@ -99,13 +100,18 @@ export class ChatMessage {
         mimeType: item.mimeType
       });
     }
+    return attachments;
+  }
+
+  /** 转换为会话存储使用的数据结构。 */
+  toSnapshot(): ChatMessageSnapshot {
     return {
       id: this.id,
       role: this.role.toString(),
       content: this.content,
       status: this.status.toString(),
       errorText: this.errorText,
-      attachments,
+      attachments: this.copyAttachments(),
       createdAt: this.createdAt,
       contentType: this.contentType.toString(),
       metadata: this.metadata

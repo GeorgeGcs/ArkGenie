@@ -1,0 +1,33 @@
+[
+  {
+    "version": "v0.9",
+    "createSurface": {
+      "surfaceId": "visit",
+      "catalogId": "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json"
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateComponents": {
+      "surfaceId": "visit",
+      "components": [
+        {"id":"root","component":"Column","children":["title","slot","confirm"]},
+        {"id":"title","component":"Text","text":"预约参观","variant":"h3"},
+        {
+          "id":"slot","component":"ChoicePicker","variant":"mutuallyExclusive",
+          "options":[{"label":"上午","value":"morning"},{"label":"下午","value":"afternoon"}],
+          "value":{"path":"/slot"}
+        },
+        {
+          "id":"confirm","component":"Button","child":"caption",
+          "action":{"event":{"name":"visit.confirm","context":{"slot":{"path":"/slot"}}}}
+        },
+        {"id":"caption","component":"Text","text":"确认场次"}
+      ]
+    }
+  },
+  {
+    "version": "v0.9",
+    "updateDataModel": {"surfaceId":"visit","path":"/","value":{"slot":["morning"]}}
+  }
+]
