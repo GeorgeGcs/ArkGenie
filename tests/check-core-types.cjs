@@ -13,6 +13,7 @@ declare module '@arkgenie/genui' {
   export type ComponentCatalog = import('../genui/src/main/ets/model/A2uiMessage').ComponentCatalog;
   export type A2uiAction = import('../genui/src/main/ets/model/A2uiMessage').A2uiAction;
   export type A2uiClientMessage = import('../genui/src/main/ets/A2uiClient').A2uiClientMessage;
+  export const BASIC_V1: string;
   export const A2uiActionType: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiActionType;
   export const A2uiClient: typeof import('../genui/src/main/ets/A2uiClient').A2uiClient;
   export const A2uiParser: typeof import('../genui/src/main/ets/model/A2uiMessage').A2uiParser;
@@ -68,6 +69,8 @@ const entries = ['core/src/main/ets/ChatController.ts',
   'genui/src/main/ets/A2uiClient.ts',
   'entry/src/main/ets/config/DemoReplies.ts',
   'entry/src/main/ets/config/CardPreview.ts',
+  'entry/src/main/ets/config/RideSession.ts',
+  'entry/src/main/ets/config/RideMessage.ts',
   'genui/src/main/ets/model/A2uiStream.ts',
   'genui/src/main/ets/model/A2uiPlayback.ts',
   'chat-ui/src/main/ets/components/ChatContentParser.ts',
@@ -75,6 +78,8 @@ const entries = ['core/src/main/ets/ChatController.ts',
   'chat-ui/src/main/ets/components/StreamingMarkdownParser.ts',
   'chat-ui/src/main/ets/components/MarkdownPreview.ts',
   'chat-ui/src/main/ets/components/MarkdownDocument.ts',
+  'chat-ui/src/main/ets/components/MarkdownExport.ts',
+  'chat-ui/src/main/ets/components/MarkdownRuns.ts',
   'rich-markdown/src/main/ets/MarkdownRenderState.ts',
   'chat-ui/src/main/ets/components/MarkdownInlineParser.ts',
   'chat-ui/src/main/ets/components/ComposerSubmission.ts'].map(file => path.join(root, file));

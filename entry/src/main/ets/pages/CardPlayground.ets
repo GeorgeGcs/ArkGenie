@@ -1,15 +1,17 @@
+import { cardTextBuilder } from '@arkgenie/chat-ui';
 import { A2uiRendererController, A2uiStream, A2uiSurfaceView, ComponentCatalog } from '@arkgenie/genui';
 import { demoMedia } from './DemoCatalog';
 import { CardPreview } from '../config/CardPreview';
 import { DemoConfig } from '../config/DemoConfig';
 
-const TEMPLATES: string[] = ['basic', 'advanced-form', 'movie', 'podcast', 'native-grid', 'journey', 'signup'];
-const LABELS: string[] = ['预约参观', '表单校验', '短片', '播客', '网格', '高铁车次', '活动报名'];
+const TEMPLATES: string[] = ['basic', 'invite', 'advanced-form', 'movie', 'podcast', 'native-grid', 'journey', 'signup'];
+const LABELS: string[] = ['预约参观', '邀请函 1.0', '表单校验', '短片', '播客', '网格', '高铁车次', '活动报名'];
 
 @ComponentV2
 export struct CardPlayground {
   @Require @Param catalog: ComponentCatalog;
   @Event onBack: () => void = () => {};
+  private basic: ComponentCatalog = new ComponentCatalog('1.0');
   private previews: CardPreview[] = TEMPLATES.map(() => new CardPreview());
   @Local private preview: CardPreview = this.previews[0];
   @Local private selected: number = 0;
@@ -30,7 +32,7 @@ export struct CardPlayground {
   }
 
   private applyDraft(): void {
-    this.preview.render(this.preview.source, this.catalog);
+    this.preview.render(this.preview.source, TEMPLATES[this.selected] === 'invite' ? this.basic : this.catalog);
   }
 
   private select(index: number): void {
@@ -82,7 +84,7 @@ export struct CardPlayground {
   sourceEditor(): void {
     Column({ space: 12 }) {
       Row() {
-        Text('A2UI  ·  JSON / JSONL').fontSize(13).fontColor('#566171')
+        Text(TEMPLATES[this.selected] === 'invite' ? 'A2UI 1.0  ·  JSON / JSONL' : 'A2UI v0.9  ·  JSON / JSONL').fontSize(13).fontColor('#566171')
         Blank()
         Button('清空').fontSize(13).fontColor('#1558BE').height(30).backgroundColor(Color.Transparent)
           .onClick(() => { this.preview.edit(''); })
@@ -120,10 +122,11 @@ export struct CardPlayground {
               controller: this.preview.controller as A2uiRendererController,
               surfaceId: this.preview.surfaceId,
               allowMedia: demoMedia,
+              textBuilder: cardTextBuilder,
               embedded: true
             })
           }.width('100%').backgroundColor(Color.White).borderRadius(18)
-          .padding(this.preview.surfaceId === 'visit' ? 16 : 0).clip(true)
+          .padding(['visit', 'invite'].includes(this.preview.surfaceId) ? 16 : 0).clip(true)
         }
         Row() {
           Text('交互事件').fontSize(17).fontWeight(FontWeight.Bold).fontColor('#171A20')

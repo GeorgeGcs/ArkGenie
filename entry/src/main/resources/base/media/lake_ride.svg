@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 212 120" width="212" height="120">
+  <defs>
+    <linearGradient id="fade"><stop stop-color="#FFF" stop-opacity="0"/><stop offset=".38" stop-color="#FFF"/></linearGradient>
+    <mask id="lake"><path d="M0 0H212V120H0Z" fill="url(#fade)"/></mask>
+  </defs>
+  <circle cx="142" cy="28" r="19" fill="#FFD58A"/>
+  <g mask="url(#lake)">
+    <path d="M0 66 33 58Q68 56 94 39T150 37Q160 39 190 26L212 21V81H0" fill="#ACDDCF"/>
+    <path d="M0 75Q23 62 58 68T116 61Q125 53 150 56T212 39V85H0" fill="#75C3AE"/>
+    <path d="M0 76H212V120H0Z" fill="#9DE0E2"/>
+    <path d="M51 81H113M154 83H195M21 86H74" fill="none" stroke="#E4FAF5" stroke-width="2" stroke-linecap="round"/>
+    <path d="M0 103Q32 87 89 91T212 86V120H0" fill="#66BA94"/>
+    <path d="M0 113Q41 91 96 97T212 91" stroke="#FAFAEB" opacity=".86" stroke-width="9" fill="none"/>
+    <path d="M0 113Q41 91 96 97T212 91" stroke="#7ACCAF" stroke-width="2" stroke-dasharray="9 6" fill="none"/>
+  </g>
+  <g fill="#157D69">
+    <path d="M183 24 171 48H176L166 66H200L190 48H195Z"/>
+    <path d="M159 42 151 58H155L149 70H170L164 58H167Z"/>
+    <path d="M181 63H185V77H181ZM158 68H161V76H158Z"/>
+  </g>
+  <ellipse cx="103" cy="94" rx="42" ry="2.5" fill="#316761" opacity=".24"/>
+  <g fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <g stroke="#17354A" stroke-width="3.3">
+      <circle cx="77" cy="78" r="15"/><circle cx="128" cy="78" r="15"/>
+    </g>
+    <path d="M77 78 91 60H119L101 78ZM101 78 88 54M128 78 116 54H122" stroke="#075DCF" stroke-width="3"/>
+    <path d="M84 54H94" stroke="#153956" stroke-width="3.6"/>
+    <path d="M94 52 107 59 111 74" stroke="#375574" stroke-width="6.5"/>
+    <path d="M91 51 99 61 95 77" stroke="#143556" stroke-width="7"/>
+    <path d="M94 78H100" stroke="#FCFAF6" stroke-width="3.8"/>
+    <path d="M91 49Q95 35 105 33" stroke="#F26F3E" stroke-width="12"/>
+    <path d="M106 36 110 47 122 53" stroke="#173752" stroke-width="4.8"/>
+    <path d="M112 32 110 36" stroke="#F0B386" stroke-width="6"/>
+  </g>
+  <circle cx="112" cy="25" r="7.5" fill="#EB9B6C"/>
+  <path d="M102 24Q104 14 113 15 121 15 124 23L115 22 109 26Z" fill="#1258C0"/>
+</svg>

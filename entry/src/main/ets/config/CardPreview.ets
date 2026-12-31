@@ -56,7 +56,7 @@ export class CardPreview {
       const component = action.componentId.slice(0, 36);
       const line = (++this.sequence) + '   ' + name + '   ·   ' + component;
       this.events = [line].concat(this.events.slice(0, 19));
-      DemoReplies.handle('preview', action, card.controller);
+      if (!catalog.profile.strict) { DemoReplies.handle('preview', action, card.controller); }
     });
     return true;
   }

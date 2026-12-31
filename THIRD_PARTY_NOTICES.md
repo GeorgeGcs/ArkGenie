@@ -50,6 +50,12 @@ The [15.3.0 inline rules](https://github.com/markdown-it/markdown-it/tree/7963b5
 
 `MarkdownPreview.ets` adapts the inline code, emphasis and text-only link handlers. The block-math preview adapts the closing-pair rules of `katex-handler.ts`. All provisional delimiters disappear when streaming ends.
 
+`MarkdownExport.ets` adapts [Streamdown's tableDataToTSV and neutralizeSpreadsheetFormula](https://github.com/vercel/streamdown/blob/3cb4202e9ee92632a9b3e986fb8cfb0639403bd1/packages/streamdown/lib/table/utils.ts) to native table cells, after inline text resolution.
+
+## github-slugger
+
+`MarkdownOutline.ets` adapts [github-slugger](https://github.com/Flet/github-slugger/blob/3461c4350868329c8530904d170358bca1d31448/index.js) for per-message heading IDs. ArkGenie uses a Map for collision handling and the upstream generated character table in `HeadingCharacters.ets`. The [ISC notice](chat-ui/src/main/resources/rawfile/third_party/github-slugger.LICENSE) is included in `chat-ui`.
+
 ## lv-markdown-in
 
 The [lv-markdown-in demo](https://gitcode.com/weixin_44640245/lv-markdown-in/tree/984dc3f55c749a5677d79f45ef0a04ae9b89a3fc/entry/src/main/ets) inspired the grouped examples, segmented controls and the separation of draft text from the applied preview in the card editor. The gallery uses HarmonyOS system symbols. `MarkdownActions` adapts `DemoFeedback.ets` for the system clipboard. `RichMarkdown` integrates the callbacks and inline builder patterns in `TableInteractionDemoPage`, `TablePreview`, `TextSelectionDemoPage` and `PluginDemoPage`. Copyright (C) 2023-present LiuWei. The [MIT license](chat-ui/src/main/resources/rawfile/third_party/lv-markdown-in-demo.LICENSE) is included in both modules.
@@ -72,6 +78,8 @@ The optional `rich-markdown` module uses [@luvi/lv-markdown-in](https://gitcode.
 - `ComponentCatalog`, `A2uiLayout` and `A2uiRenderer` adapt the [grid](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/typescript/renderers/lit/a2ui_explorer/src/custom-grid.ts) and [slider](https://github.com/a2ui-project/a2ui/blob/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/typescript/renderers/lit/a2ui_explorer/src/custom-slider.ts) in the Lit explorer to ArkUI. Hosts register these extensions explicitly. The grid uses its available width and the slider writes to a scoped binding.
 - The [v0.9 interaction cases](https://github.com/a2ui-project/a2ui/tree/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/typescript/renderers/lit/a2ui_explorer/tests/v0_9) inform [the compatibility check](tests/README.md). The official fixtures are read from a separate checkout.
 
+The opt-in 1.0 adapter uses the [Basic catalog](https://github.com/a2ui-project/a2ui/blob/93730e57acf2d653f9b572da1d2ed094840c03d7/catalogs/basic/v1/catalog.json) and [common types](https://github.com/a2ui-project/a2ui/blob/93730e57acf2d653f9b572da1d2ed094840c03d7/specification/v1_0/json/common_types.json) at revision `93730e57acf2d653f9b572da1d2ed094840c03d7` under the same license. `A2uiProfile` adapts the reserved key checks and recursive resolution from [data-context.ts](https://github.com/a2ui-project/a2ui/blob/93730e57acf2d653f9b572da1d2ed094840c03d7/typescript/core/web_core/src/resolution/data-context.ts) to synchronous local bindings. `A2uiChoiceField` ports the [ChoicePicker](https://github.com/a2ui-project/a2ui/blob/93730e57acf2d653f9b572da1d2ed094840c03d7/typescript/core/web_core/src/universal/basic_catalog/components/ChoicePicker.ts) label filter and choice presentation to ArkUI. `A2uiChecks` also reads path-bound [ValidationResult](https://github.com/a2ui-project/a2ui/blob/93730e57acf2d653f9b572da1d2ed094840c03d7/typescript/core/web_core/src/common/basic_functions.ts) objects. The verification scripts read the upstream examples in a separate checkout.
+
 ## AGenUI
 
 [AGenUI](https://github.com/AGenUI/AGenUI/tree/66333730bdd934694caa99bc3c42fa0796438bf7) is licensed under [Apache-2.0](genui/src/main/resources/rawfile/third_party/AGenUI.LICENSE). The ArkTS implementation adapts the following algorithms from that revision.
@@ -85,10 +93,17 @@ The optional `rich-markdown` module uses [@luvi/lv-markdown-in](https://gitcode.
 | `choicepicker_component_utils.h` | Single and multiple selection in `A2uiChoices` |
 | [`modal_component.cpp`](https://github.com/AGenUI/AGenUI/blob/66333730bdd934694caa99bc3c42fa0796438bf7/platforms/harmony/agenui/src/main/cpp/a2ui/render/components/modal_component.cpp) | Trigger and content mounting, single-dialog guard and dismissal in `A2uiRenderer` and `A2uiRendererController`. ArkUI owns the cover and the host handles confirmation. |
 | `audio_player_component_playback.cpp` and `video_component_playback.cpp` | Source changes, player state, progress and shutdown in `A2uiMedia` and `AudioTrack` |
+| [`CustomChartComponent.ets`](https://github.com/AGenUI/AGenUI/blob/66333730bdd934694caa99bc3c42fa0796438bf7/playground/harmony/entry/src/main/ets/components/CustomChartComponent.ets) | `RideChart.ets` adapts the single-series bar, line and donut models, data sets and axis labels for a fixed route with a local data source. |
 
 The upstream native SDK, its third-party binaries and its sample data are not redistributed. The optional [compatibility check](tests/README.md) reads a separate checkout.
 
+## MPChart (demo only)
+
+The demo uses [@ohos/mpchart 3.0.31](https://gitcode.com/openharmony-tpc/ohos_mpchart). See its [Apache-2.0 license](entry/src/main/resources/rawfile/third_party/mpchart.LICENSE) and [third-party notices](entry/src/main/resources/rawfile/third_party/mpchart.NOTICE), including MPAndroidChart. No ArkGenie library requires it.
+
 ## A2UIRender
+
+- `A2uiAppearance.ets` adapts the width thresholds in [BreakpointUtils.ets](https://gitcode.com/GenerativeUI/A2UIRender/blob/9b0dac23886f8bbad41ef33c605ea422e26a18c4/genui/src/main/ets/core/common/BreakpointUtils.ets) to each card's measured width.
 
 [A2UIRender](https://gitcode.com/GenerativeUI/A2UIRender), revision `4c1a9f8988797ec7b21a3f0f5a09d26217434745`, Copyright (c) 2026 Huawei Device Co., Ltd., is licensed under [Apache-2.0](genui/src/main/resources/rawfile/third_party/A2UIRender.LICENSE).
 
