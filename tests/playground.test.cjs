@@ -25,14 +25,15 @@ test('all shipped examples share the same parser for JSON, JSONL, preview and ch
     const name = path.basename(file, '.json');
     const raw=read(name);
     const jsonl=JSON.parse(raw).map(x=>JSON.stringify(x)).join('\r\n');
-    const stream=new A2uiCardStream(catalog);
+    const selected=name==='invite' ? new ComponentCatalog('1.0') : catalog;
+    const stream=new A2uiCardStream(selected);
     for (let i=0;i<jsonl.length;i+=13) stream.feed(jsonl.slice(i,i+13));
     stream.end();
     stream.end();
     assert.throws(()=>stream.feed('{}'));
     const preview = new CardPreview();
-    assert.ok(preview.render(raw,catalog),name+' '+preview.error);
-    const [part]=new ChatContentParser(catalog).update('~~~a2ui\n'+jsonl+'\n~~~',false);
+    assert.ok(preview.render(raw,selected),name+' '+preview.error);
+    const [part]=new ChatContentParser(selected).update('~~~a2ui\n'+jsonl+'\n~~~',false);
     assert.equal(part.kind,'card',name);
     assert.equal(part.surfaceId,stream.surfaceId);
     assert.equal(preview.surfaceId,stream.surfaceId);
@@ -148,4 +149,23 @@ test('switching templates cancels pending work and leaves the next preview indep
   preview.controller.press('visit','confirm');
   assert.match(preview.events[0],/visit.confirm/);
   assert.match(preview.events[1],/change/);
+});
+
+test('the Basic 1.0 invitation uses the same guest in the editor, preview and event',()=>{
+  const preview=new CardPreview();
+  assert.ok(preview.render(read('invite'),new ComponentCatalog('1.0')),preview.error);
+  const c=preview.controller;
+  const actions=[];
+  c.setActionListener(a=>{ if(a.type==='press')actions.push(a); });
+  assert.deepEqual(c.changeValue('invite','guest',''),[]);
+  assert.equal(c.buttonEnabled('invite','send'),false);
+  c.press('invite','send');
+  assert.equal(actions.length,0);
+  assert.deepEqual(c.changeValue('invite','guest','小薛'),[]);
+  assert.deepEqual(c.selectOption('invite','slot',1),[]);
+  assert.equal(c.resolve('invite','title','text'),'### 小薛，一起去听音乐吧');
+  assert.equal(c.resolve('invite','body','text'),'**周日下午** 在湖畔公园东门见。');
+  c.press('invite','send');
+  assert.equal(actions.length,1);
+  assert.deepEqual(actions[0].context,{guest:'小薛',slot:'周日下午'});
 });

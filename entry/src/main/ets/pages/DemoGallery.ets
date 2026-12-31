@@ -4,6 +4,7 @@ import { cards, DemoExample, markdown } from '../config/DemoExamples';
 export struct DemoGallery {
   @Event onSelect: (example: DemoExample) => void = () => {};
   @Event onHistory: () => void = () => {};
+  @Event onRide: () => void = () => {};
   @Event onMarkdown: () => void = () => {};
   @Event onSources: () => void = () => {};
   @Event onPlayground: () => void = () => {};
@@ -70,6 +71,20 @@ export struct DemoGallery {
           .onClick(() => this.onHistory())
         }
         .width('100%').padding({ left: 4, top: 12, bottom: 22 })
+        Button({ type: ButtonType.Normal }) {
+          Row() {
+            Column({ space: 5 }) {
+              Text('A2UI 1.0').fontSize(12).fontWeight(FontWeight.Medium).fontColor('#066F65')
+              Text('周末骑行计划').fontSize(21).fontWeight(FontWeight.Bold).fontColor('#14363B')
+              Text('调时速，查看分段用时').fontSize(13).fontColor('#345D5A')
+            }.layoutWeight(1).alignItems(HorizontalAlign.Start)
+            Image($r('app.media.lake_ride')).width('42%').height(92).objectFit(ImageFit.Contain)
+              .accessibilityLevel('no')
+            this.arrow()
+          }.width('100%')
+        }.width('100%').borderRadius(18).backgroundColor('#E0F4F1')
+          .padding({ left: 18, right: 12, top: 6, bottom: 6 }).margin({ bottom: 20 })
+          .onClick(() => this.onRide())
         Row() {
           Text('Markdown').fontSize(19).fontWeight(FontWeight.Bold).fontColor('#171A20')
           Blank()

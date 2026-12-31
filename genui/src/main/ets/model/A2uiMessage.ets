@@ -1,9 +1,11 @@
 /** A2UI 消息解析、组件目录校验与 Surface 状态。 */
 
+import { A2uiTheme } from './A2uiAppearance';
 import { A2uiChoices, A2uiOption } from './A2uiChoices';
 import { A2uiChecks } from './A2uiChecks';
 import { A2uiTextFormat } from './A2uiTextFormat';
 import { A2uiBinding, JsonPointer } from './JsonPointer';
+import { A2uiProfile } from './A2uiProfile';
 import { A2uiDataModel } from './A2uiDataModel';
 import { A2uiStyle, A2uiV09, CatalogNode } from './A2uiV09';
 import { A2uiLayout, A2uiGraphLimits } from './A2uiLayout';
@@ -65,6 +67,7 @@ export interface A2uiComponentNode {
   templatePath?: string;
   options?: A2uiOption[];
   table?: string[][];
+  source?: string;
   textFormat?: A2uiTextFormat;
   checks?: A2uiChecks;
   style?: A2uiStyle;
@@ -72,6 +75,8 @@ export interface A2uiComponentNode {
 }
 
 export interface A2uiAction {
+  version?: string;
+  userMessage?: string;
   surfaceId: string;
   type: A2uiActionType | string;
   componentId: string;
@@ -84,6 +89,8 @@ export interface A2uiAction {
 export interface A2uiMessage {
   version?: string;
   catalogCommand?: boolean;
+  remove?: boolean;
+  sendDataModel?: boolean;
   op: A2uiOp;
   surfaceId: string;
   component?: A2uiComponentNode;
@@ -96,6 +103,8 @@ export interface A2uiMessage {
 }
 
 export interface A2uiSurface {
+  version?: string;
+  sendDataModel?: boolean;
   id: string;
   rootIds: string[];
   components: Map<string, A2uiComponentNode>;
@@ -106,12 +115,14 @@ export interface A2uiSurface {
 }
 
 export interface A2uiValidationResult {
+  unchanged?: boolean;
   valid: boolean;
   errors: string[];
 }
 
 /** A leaf receives only its declared properties, resolved for this list row. */
 export interface A2uiComponentContext {
+  theme?: A2uiTheme;
   surfaceId: string;
   componentId: string;
   scope: string;
@@ -130,11 +141,15 @@ const BUILTINS: string[] = [
 
 /** 组件目录：白名单、扩展注册和属性级校验规则。 */
 export class ComponentCatalog {
+  readonly profile: A2uiProfile;
+  formatText: boolean;
   private builders: Map<string, A2uiComponentBuilder> = new Map();
   private aliases: Map<string, string> = new Map();
   private propRules: Map<string, string[]> = new Map();
 
-  constructor() {
+  constructor(version: string = 'v0.9', catalogId: string = '') {
+    this.profile = new A2uiProfile(version, catalogId);
+    this.formatText = this.profile.modern;
     for (const type of BUILTINS) {
       this.builders.set(type, new A2uiComponentBuilder());
     }
@@ -160,6 +175,12 @@ export class ComponentCatalog {
     this.propRules.set('dateTime', ['value', 'min', 'max', 'enableDate', 'enableTime', 'label']);
     this.propRules.set('datePicker', ['value', 'min', 'max']);
     this.propRules.set('confirm', ['title', 'message', 'confirmText', 'cancelText']);
+    if (this.profile.modern) {
+      this.propRules.get('button')?.push('userMessage');
+      this.propRules.get('input')?.push('numeric');
+      this.propRules.get('video')?.push('posterUrl');
+      this.propRules.get('slider')?.push('steps');
+    }
   }
 
   register(type: string, builder: A2uiComponentBuilder, allowedProps: string[] = []): void {
@@ -259,23 +280,30 @@ export class A2uiParser {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) { throw new Error('Expected an A2UI message'); }
     const item = value as Record<string, Object>;
     if (item['op'] === undefined) {
-      const command = A2uiV09.decode(item, (name: string) => catalog?.extensionType(name));
-      const result: A2uiMessage = { version: 'v0.9', catalogCommand: true, surfaceId: command.surfaceId,
+      const profile = catalog?.profile ?? new A2uiProfile();
+      const command = A2uiV09.decode(item, (name: string) => catalog?.extensionType(name), profile);
+      const result: A2uiMessage = { version: profile.version, catalogCommand: true, surfaceId: command.surfaceId,
         op: A2uiOp.CREATE_SURFACE };
-      if (command.name === 'updateComponents') {
-        result.op = A2uiOp.UPDATE_COMPONENTS;
+      if (command.name === 'createSurface' && profile.strict) {
+        result.data = command.data;
+        result.sendDataModel = command.sendDataModel;
+      }
+      if (command.nodes) {
+        if (command.name === 'updateComponents') { result.op = A2uiOp.UPDATE_COMPONENTS; }
         result.components = command.nodes?.map((node: CatalogNode): A2uiComponentNode => {
           return { id: node.id, type: node.type, extension: node.extension, children: node.children, props: A2uiProps.fromObject(node.props),
-            style: node.style, templatePath: node.templatePath, context: node.context,
+            source: node.source, style: node.style, templatePath: node.templatePath, context: node.context,
             table: node.table, options: node.options, textFormat: node.textFormat, checks: node.checks };
         });
       } else if (command.name === 'updateDataModel') {
         result.op = A2uiOp.UPDATE_DATA;
         result.path = command.path;
         result.value = command.value;
+        if (command.remove) { result.remove = true; }
       } else if (command.name === 'deleteSurface') { result.op = A2uiOp.REMOVE_SURFACE; }
       return result;
     }
+    if (catalog?.profile.strict) { throw new Error('Expected a versioned A2UI command'); }
     if (A2uiV09.commands().some((key: string) =>
       item[key] !== undefined)) { throw new Error('Ambiguous A2UI message'); }
     const op = item['op'];
@@ -339,6 +367,9 @@ export class A2uiParser {
 export class A2uiValidator {
   static validate(message: A2uiMessage, catalog: ComponentCatalog): A2uiValidationResult {
     const errors: string[] = [];
+    if (message.catalogCommand && message.version !== catalog.profile.version) {
+      errors.push('A2UI version does not match this catalog');
+    }
     if (message.surfaceId.trim().length === 0) {
       errors.push('surfaceId is required');
     }
@@ -354,7 +385,8 @@ export class A2uiValidator {
         A2uiValidator.validateComponent(message.component, catalog, errors);
       }
     }
-    if (message.op === A2uiOp.UPDATE_COMPONENTS) {
+    if (message.op === A2uiOp.UPDATE_COMPONENTS ||
+      (message.op === A2uiOp.CREATE_SURFACE && message.components !== undefined)) {
       const nodes = message.components ?? [];
       if (nodes.length === 0 || nodes.length > A2uiGraphLimits.MAX_COMPONENTS) {
         errors.push('Invalid component batch size');
@@ -463,11 +495,11 @@ export class A2uiValidator {
     }
     if (['audioPlayer', 'video'].includes(component.type) &&
       (!scoped || component.children.length || component.templatePath !== undefined || component.props.get('url') === undefined)) {
-      errors.push('Media components require a v0.9 URL and no children');
+      errors.push('Media components require a catalog URL and no children');
       return;
     }
     if (component.type === 'dateTime' && !scoped) {
-      errors.push('DateTimeInput requires a v0.9 component');
+      errors.push('DateTimeInput requires a catalog component');
       return;
     }
     if (!catalog.has(component.type)) {
@@ -544,22 +576,40 @@ export class A2uiSurfaceStore {
     if (!validation.valid) {
       return validation;
     }
+    const strict = message.catalogCommand && this.catalog.profile.strict;
+    const existing = this.surfaces.get(message.surfaceId);
+    if (strict && !existing && message.op !== A2uiOp.CREATE_SURFACE && message.op !== A2uiOp.REMOVE_SURFACE) {
+      return { valid: false, errors: ['Expected createSurface before update'] };
+    }
     if (message.op === A2uiOp.CREATE_SURFACE) {
+      if (strict && existing) { return { valid: false, errors: ['Surface already exists'] }; }
       let data: Record<string, Object>;
       const initial: Record<string, Object> = message.data === undefined ? {} : message.data;
       try { data = A2uiDataModel.object(initial); }
       catch (e) { return { valid: false, errors: [(e as Error).message] }; }
-      this.surfaces.set(message.surfaceId, {
+      const created: A2uiSurface = {
         id: message.surfaceId,
         rootId: message.catalogCommand ? 'root' : undefined,
-        revision: ++this.revision,
-        rootIds: [],
-        components: new Map(),
-        data
-      });
+        rootIds: [], components: new Map<string, A2uiComponentNode>(), data
+      };
+      if (strict) {
+        created.version = message.version;
+        created.sendDataModel = message.sendDataModel === true;
+      }
+      if (message.components) {
+        for (const node of message.components) { created.components.set(node.id, node); }
+        const graph = A2uiValidator.validateGraph(created.components);
+        if (!graph.valid) { return graph; }
+        this.recomputeRoots(created);
+        try { created.layout = new A2uiLayout(created); }
+        catch (e) { return { valid: false, errors: [(e as Error).message] }; }
+      }
+      created.revision = ++this.revision;
+      this.surfaces.set(message.surfaceId, created);
       return validation;
     }
     if (message.op === A2uiOp.REMOVE_SURFACE) {
+      if (!existing && strict) { return { valid: true, errors: [], unchanged: true }; }
       this.surfaces.delete(message.surfaceId);
       return validation;
     }
@@ -572,11 +622,20 @@ export class A2uiSurfaceStore {
     };
     if (message.op === A2uiOp.UPDATE_DATA) {
       try {
-        const data = message.catalogCommand && message.path === '' && message.value !== undefined ?
-          A2uiDataModel.mergeRoot(surface.data, message.value) :
-          A2uiDataModel.update(surface.data, message.data, message.path, message.value);
+        let data: Record<string, Object>;
+        if (strict && message.remove) {
+          data = A2uiDataModel.remove(surface.data, message.path ?? '');
+        } else if (message.catalogCommand && !strict && message.path === '' && message.value !== undefined) {
+          data = A2uiDataModel.mergeRoot(surface.data, message.value);
+        } else {
+          data = A2uiDataModel.update(surface.data, message.data, message.path, message.value);
+        }
+        if (strict && JSON.stringify(data) === JSON.stringify(surface.data)) {
+          return { valid: true, errors: [], unchanged: true };
+        }
         if (surface.layout?.dependsOnData()) {
-          const layout = new A2uiLayout({ id: surface.id, components: surface.components, rootIds: surface.rootIds, data });
+          const layout = new A2uiLayout({ id: surface.id, version: surface.version,
+            components: surface.components, rootIds: surface.rootIds, data });
           const reset = (scope: string): boolean => scope !== editingScope && this.replacesRow(message, scope);
           if (!surface.layout.sameShape(layout) || surface.layout.hasReplacedRows(reset)) {
             layout.reconcile(surface.layout, reset);
@@ -598,7 +657,13 @@ export class A2uiSurfaceStore {
     if (message.op === A2uiOp.UPSERT_COMPONENT && message.component) {
       components.set(message.component.id, message.component);
     } else if (message.op === A2uiOp.UPDATE_COMPONENTS && message.components) {
-      for (const component of message.components) { components.set(component.id, component); }
+      let changed = false;
+      for (const component of message.components) {
+        if (strict && component.source && components.get(component.id)?.source === component.source) { continue; }
+        components.set(component.id, component);
+        changed = true;
+      }
+      if (!changed) { return { valid: true, errors: [], unchanged: true }; }
     } else if (message.op === A2uiOp.REMOVE_COMPONENT && message.componentId) {
       components.delete(message.componentId);
     }
@@ -607,7 +672,7 @@ export class A2uiSurfaceStore {
       return graphValidation;
     }
     const rootId = message.op === A2uiOp.UPDATE_COMPONENTS ? 'root' : surface.rootId;
-    const candidate: A2uiSurface = { id: surface.id, components, data: surface.data, rootIds: [], rootId };
+    const candidate: A2uiSurface = { id: surface.id, version: surface.version, components, data: surface.data, rootIds: [], rootId };
     this.recomputeRoots(candidate);
     if (rootId !== undefined) {
       try { candidate.layout = new A2uiLayout(candidate); }
@@ -656,7 +721,7 @@ export class A2uiSurfaceStore {
   }
 
   private replacesRow(message: A2uiMessage, scope: string): boolean {
-    if (message.path !== undefined && (message.path || !message.catalogCommand)) {
+    if (message.path !== undefined && (message.path || !message.catalogCommand || this.catalog.profile.strict)) {
       return scope === message.path || scope.startsWith(message.path + '/');
     }
     // v0.9 的根更新递归合并对象，但整组替换数组。相同下标可能已经指向另一行。

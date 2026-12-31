@@ -1,5 +1,6 @@
 import { ChatTheme } from '../theme/ChatTheme';
 import { MarkdownActions, MarkdownCopyHandler } from './MarkdownActions';
+import { MarkdownExport } from './MarkdownExport';
 import { MarkdownInlineParser } from './MarkdownInlineParser';
 import { MarkdownInlineView } from './MarkdownInlineView';
 import { MarkdownReferences } from './MarkdownLinks';
@@ -59,17 +60,22 @@ export struct MarkdownTableView {
 
   @Builder
   actions(): void {
-    Row({ space: 8 }) {
+    Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.End, alignItems: ItemAlign.Center }) {
       if (!this.expanded && (this.table.align.length > 3 || this.table.rows.length > 6 ||
         this.widths.reduce((a: number, b: number) => a + b, 0) > this.available + 1)) {
         Button('放大查看', { type: ButtonType.Capsule }).fontSize(13)
-          .height(34).fontColor(this.theme.quoteBorderColor).backgroundColor(this.theme.quoteBackground)
+          .height(34).padding({ left: 8, right: 8 }).fontColor(this.theme.quoteBorderColor).backgroundColor(this.theme.quoteBackground)
           .onClick(() => { this.showSheet = true; })
       }
+      Button('复制到表格', { type: ButtonType.Capsule }).fontSize(13)
+        .height(34).padding({ left: 8, right: 8 }).fontColor(this.theme.controlColor).backgroundColor(Color.Transparent)
+        .onClick(() => {
+          MarkdownActions.copy(this.getUIContext(), 'tsv', MarkdownExport.tsv(this.table, this.references), this.onCopied);
+        })
       Button('复制表格', { type: ButtonType.Capsule }).fontSize(13)
-        .height(34).fontColor(this.theme.controlColor).backgroundColor(Color.Transparent)
+        .height(34).padding({ left: 8, right: 8 }).fontColor(this.theme.controlColor).backgroundColor(Color.Transparent)
         .onClick(() => { MarkdownActions.copy(this.getUIContext(), 'table', this.source, this.onCopied); })
-    }.width('100%').justifyContent(FlexAlign.End)
+    }.width('100%')
   }
 
   build() {

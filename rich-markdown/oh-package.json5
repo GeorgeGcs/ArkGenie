@@ -1,12 +1,12 @@
 {
   "name": "@arkgenie/rich-markdown",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Optional HarmonyOS Markdown renderer for ArkGenie",
   "main": "Index.ets",
   "author": "arkgenie",
   "license": "Apache-2.0",
   "dependencies": {
     "@arkgenie/chat-ui": "file:../chat-ui",
-    "@luvi/lv-markdown-in": "3.4.7"
+    "@luvi/lv-markdown-in": "3.4.8"
   }
 }

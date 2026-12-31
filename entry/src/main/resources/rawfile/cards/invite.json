@@ -1,0 +1,166 @@
+[
+  {
+    "version": "1.0",
+    "createSurface": {
+      "surfaceId": "invite",
+      "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+      "dataModel": {
+        "guest": "小陈",
+        "slot": [
+          "周六上午"
+        ]
+      },
+      "components": [
+        {
+          "id": "root",
+          "component": "Column",
+          "children": [
+            "heading",
+            "guest",
+            "slot",
+            "card",
+            "send"
+          ]
+        },
+        {
+          "id": "heading",
+          "component": "Text",
+          "text": "## 周末的湖边音乐会"
+        },
+        {
+          "id": "guest",
+          "component": "TextField",
+          "label": "邀请谁",
+          "placeholder": "填写称呼",
+          "value": {
+            "@path": "/guest"
+          },
+          "@checks": [
+            {
+              "condition": {
+                "@call": "length",
+                "args": {
+                  "value": {
+                    "@path": "/guest"
+                  },
+                  "min": 1,
+                  "max": 16
+                }
+              },
+              "message": "请填写 1 至 16 个字"
+            }
+          ]
+        },
+        {
+          "id": "slot",
+          "component": "ChoicePicker",
+          "label": "见面时间",
+          "variant": "mutuallyExclusive",
+          "displayStyle": "chips",
+          "options": [
+            {
+              "label": "周六上午",
+              "value": "周六上午"
+            },
+            {
+              "label": "周日下午",
+              "value": "周日下午"
+            }
+          ],
+          "value": {
+            "@path": "/slot"
+          }
+        },
+        {
+          "id": "card",
+          "component": "Card",
+          "child": "invitation"
+        },
+        {
+          "id": "invitation",
+          "component": "Column",
+          "children": [
+            "title",
+            "body",
+            "place"
+          ]
+        },
+        {
+          "id": "title",
+          "component": "Text",
+          "text": {
+            "@call": "formatString",
+            "args": {
+              "value": "### ${/guest}，一起去听音乐吧"
+            }
+          }
+        },
+        {
+          "id": "body",
+          "component": "Text",
+          "text": {
+            "@call": "formatString",
+            "args": {
+              "value": "**${/slot/0}** 在湖畔公园东门见。"
+            }
+          }
+        },
+        {
+          "id": "place",
+          "component": "Text",
+          "text": "入场凭证  `LAKE-021`",
+          "variant": "caption"
+        },
+        {
+          "id": "send",
+          "component": "Button",
+          "child": "sendLabel",
+          "variant": "primary",
+          "action": {
+            "event": {
+              "name": "preview_invitation",
+              "userMessage": "确认邀请内容",
+              "context": {
+                "guest": {
+                  "@path": "/guest"
+                },
+                "slot": {
+                  "@path": "/slot/0"
+                }
+              }
+            }
+          },
+          "@checks": [
+            {
+              "condition": {
+                "@call": "length",
+                "args": {
+                  "value": {
+                    "@path": "/guest"
+                  },
+                  "min": 1,
+                  "max": 16
+                }
+              }
+            },
+            {
+              "condition": {
+                "@call": "required",
+                "args": {
+                  "value": {
+                    "@path": "/slot/0"
+                  }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "sendLabel",
+          "component": "Text",
+          "text": "**确认内容**"
+        }
+      ]
+    }
+  }
+]

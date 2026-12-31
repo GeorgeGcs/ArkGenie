@@ -1,3 +1,4 @@
+import { MarkdownViewport } from './MarkdownViewport';
 /** 引用和工具调用数据由宿主按消息 ID 提供。 */
 
 import { ChatCardCache } from './ChatCardCache';
@@ -27,6 +28,7 @@ export struct MessageBubble {
   @Param playback: A2uiPlayback = new A2uiPlayback();
   @Param allowMarkdownImage: (url: string) => boolean = () => false;
   @Param allowCardImage: (url: string) => boolean = () => false;
+  @Param viewport: MarkdownViewport | undefined = undefined;
   @Param markdownBuilder: WrappedBuilder<[MarkdownRenderContext]> = nativeMarkdown;
   @Event onMarkdownCopy: (messageId: string, kind: string, text: string) => void = () => {};
   @Event onCardAction: CardActionHandler = () => {};
@@ -69,6 +71,7 @@ export struct MessageBubble {
             .textAlign(TextAlign.Start)
         } else {
           AssistantContent({
+            viewport: this.viewport,
             message: this.message,
             theme: this.theme,
             enableCards: this.enableCards,

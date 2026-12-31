@@ -56,6 +56,20 @@ node tests/verify-agenui.cjs ../AGenUI
 
 ## A2UI 官方样例
 
+### Basic 1.0
+
+单独检出 [A2UI 93730e5](https://github.com/a2ui-project/a2ui/tree/93730e57acf2d653f9b572da1d2ed094840c03d7)，在 ArkGenie 根目录运行以下命令。脚本从外部仓库读取输入，标准输出为逐例统计及按钮事件 JSON。
+
+```sh
+node tests/verify-basic-v1.cjs ../a2ui
+```
+
+脚本检查 43 份样例的 126 条命令、577 个组件定义、684 个展开实例。按 1、11、64 个字符和变长分片分别送入控制器与对话解析器。30 个按钮包含两个本地弹窗入口和一条被拦截的密码事件，另有 27 条可编码事件。控件布局、焦点和图表绘制需在 ArkUI 上另行验证。
+
+`basic-profiles.test.cjs` 另测版本混用、根替换、数组删除、数据同步和事件策略。`ride.test.cjs` 覆盖图表与列表、连续调参和异步确认。`markdown-regions.test.cjs` 检查混排、文内跳转和表格导出。
+
+### Basic v0.9
+
 在仓库外检出 [A2UI 参考版本](https://github.com/a2ui-project/a2ui/tree/dcc9f1820f6daacb2b8cd78ef2aa630c7f517651/catalogs/basic/v0_9/examples)，在 ArkGenie 根目录执行下列命令。脚本只触发本地动作，标准输出是可独立校验的事件 JSON。
 
 ```sh

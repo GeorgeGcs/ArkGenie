@@ -3,17 +3,18 @@ import { A2uiOp, A2uiParser, ComponentCatalog } from './model/A2uiMessage';
 import { A2uiStream } from './model/A2uiStream';
 
 /** One fenced card or editor preview. Partial results must remain read-only until end() succeeds. */
+@ObservedV2
 export class A2uiCardStream {
   readonly controller: A2uiRendererController;
   private stream: A2uiStream = new A2uiStream((frame: string) => this.accept(frame));
   private id: string = '';
   private removed: boolean = false;
   private commands: number = 0;
-  private complete: boolean = false;
+  @Trace private complete: boolean = false;
   private failed: boolean = false;
 
   constructor(catalog?: ComponentCatalog) {
-    this.controller = new A2uiRendererController(catalog);
+    this.controller = new A2uiRendererController(catalog, () => this.complete);
   }
 
   get surfaceId(): string { return this.id; }
@@ -33,6 +34,7 @@ export class A2uiCardStream {
     if (!this.removed) {
       const surface = this.controller.surface(this.id);
       if (!surface?.rootIds.length) { throw new Error('Missing card root'); }
+      if (surface.version && surface.layout?.pending) { throw new Error('Incomplete Basic component tree'); }
       for (const node of surface.components.values()) {
         if (node.type === 'grid' && node.children.some((child: string) => !surface.components.has(child))) {
           throw new Error('Incomplete grid on ' + node.id);

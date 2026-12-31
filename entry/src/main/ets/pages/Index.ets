@@ -6,6 +6,7 @@ import { MarkdownPlayground } from './MarkdownPlayground';
 import { DemoReplies, SOURCES_PROMPT, SOURCES_REPLY } from '../config/DemoReplies';
 import { DemoExample, exampleTitle } from '../config/DemoExamples';
 import { DemoGallery } from './DemoGallery';
+import { RidePlayground } from './RidePlayground';
 import { CardPlayground } from './CardPlayground';
 import { createDemoCatalog, demoMedia } from './DemoCatalog';
 import { ComponentCatalog } from '@arkgenie/genui';
@@ -13,7 +14,7 @@ import { ComponentCatalog } from '@arkgenie/genui';
 @Builder
 function richMarkdown(context: MarkdownRenderContext): void {
   RichMarkdown({
-    content: context.preview, streaming: context.streaming, identity: context.identity,
+    slot: context.slot, content: context.preview, streaming: context.streaming, identity: context.identity,
     theme: context.theme, references: context.references, onCitation: context.onCitation,
     onLink: context.onLink, onCopied: context.onCopied, allowImage: context.allowImage
   })
@@ -28,6 +29,7 @@ struct Index {
   private theme: ChatTheme = ChatTheme.reading();
   private catalog: ComponentCatalog = createDemoCatalog();
   @Local private enhanced: boolean = true;
+  @Local private showRide: boolean = false;
   @Local private showMarkdown: boolean = false;
   @Local private showHistory: boolean = false;
   @Local private showPlayground: boolean = false;
@@ -55,6 +57,10 @@ struct Index {
   }
 
   onBackPress(): boolean {
+    if (this.showRide) {
+      this.showRide = false;
+      return true;
+    }
     if (this.showMarkdown) {
       this.showMarkdown = false;
       return true;
@@ -76,6 +82,7 @@ struct Index {
   gallery(): void {
     DemoGallery({
       onSelect: (item: DemoExample) => { this.controller.send(item.prompt); },
+      onRide: () => { this.showRide = true; },
       onMarkdown: () => { this.showMarkdown = true; },
       onSources: () => { this.controller.send(SOURCES_PROMPT); },
       onPlayground: () => { this.showPlayground = true; },
@@ -155,7 +162,9 @@ struct Index {
   build() {
     Stack() {
       Column() {
-        if (this.showMarkdown) {
+        if (this.showRide) {
+          RidePlayground({ rich: rich, onBack: () => { this.showRide = false; } })
+        } else if (this.showMarkdown) {
           MarkdownPlayground({ onBack: () => { this.showMarkdown = false; } })
         } else if (this.showPlayground) {
           CardPlayground({ catalog: this.catalog, onBack: () => { this.showPlayground = false; } })
@@ -183,7 +192,7 @@ struct Index {
           showMessageActions: false
         })
           .layoutWeight(1)
-          .visibility(this.showHistory || this.showPlayground || this.showMarkdown ? Visibility.None : Visibility.Visible)
+          .visibility(this.showRide || this.showHistory || this.showPlayground || this.showMarkdown ? Visibility.None : Visibility.Visible)
       }
       .width('100%').height('100%').constraintSize({ maxWidth: 760 })
     }

@@ -211,7 +211,9 @@ test('ArkUI forwards the current surface and the list item scope on all interact
   }
   assert.match(source, /this\.controller\.press\(this\.surfaceId, item\.node\.id, item\.scope\)/);
   const inputs = [...source.matchAll(/\.onChange\(\(value: (\w+)\) => \{\s*this\.updateInput\(item, value\);/g)];
-  assert.deepEqual(inputs.map(match => match[1]).sort(), ['boolean', 'number', 'string']);
+  // Both single-line and multiline fields preserve the same row. Sliders normalize fractional steps first.
+  assert.deepEqual(inputs.map(match => match[1]).sort(), ['boolean', 'string', 'string']);
+  assert.match(source, /\.onChange\(\(value: number\) => \{\s*this\.updateInput\(item, this\.sliderValue\(item, value\)\);/);
   assert.match(source, /this\.updateInput\(item, this\.prop\(item, 'value'\) !== true\)/);
   assert.match(source, /if \(this\.prop\(item, 'value'\) !== value\) \{\s*this\.controller\.changeValue\(/);
   const choices = [...source.matchAll(/this\.controller\.selectOption\((.+)\);/g)];

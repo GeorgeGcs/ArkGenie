@@ -46,6 +46,11 @@ def check_har(data, module, app, licenses):
                 meta['useNormalizedOHMUrl'] is True and package['compatibleSdkVersion'] == 20,
                 f'Unexpected build options for {module}')
         require(read('Index.d.ets') and read('ets/modules.abc'), f'Incomplete HAR for {module}')
+        require('@ohos/mpchart' not in package['dependencies'], f'Demo dependency leaked into {module}')
+        if module == 'rich-markdown':
+            source = json.loads((ROOT / module / 'oh-package.json5').read_bytes())
+            require(package['dependencies'].get('@luvi/lv-markdown-in') ==
+                    source['dependencies']['@luvi/lv-markdown-in'], 'Stale Markdown engine')
         for dependency in package['dependencies']:
             if dependency.startswith('@arkgenie/'):
                 require(meta['dependencyPkgVersion'][dependency] == app['versionName'],
@@ -117,11 +122,11 @@ def assemble():
         files[image] = (ROOT / image).read_bytes()
 
     licenses = {}
-    for module in MODULES:
+    for module in (*MODULES, 'entry'):
         folder = ROOT / module / 'src/main/resources/rawfile/third_party'
-        for path in folder.glob('*.LICENSE'):
+        for path in (*folder.glob('*.LICENSE'), *folder.glob('*.NOTICE')):
             licenses[path.relative_to(ROOT).as_posix()] = read_text_file(path)
-    for path in re.findall(r'\(([^)]+\.LICENSE)\)', files['THIRD_PARTY_NOTICES.md'].decode()):
+    for path in re.findall(r'\(([^)]+\.(?:LICENSE|NOTICE))\)', files['THIRD_PARTY_NOTICES.md'].decode()):
         require(licenses.get(path), f'Missing license {path}')
     cards = {p.relative_to(ROOT).as_posix(): read_text_file(p) for p in (ROOT / CARDS).glob('*.json')}
     require(licenses and cards, 'Missing licenses or demo cards')
@@ -130,11 +135,22 @@ def assemble():
     media = {(MEDIA / name).as_posix(): (ROOT / MEDIA / name).read_bytes()
              for name in ('lake.m4a', 'sunset.mp4')}
     files.update(media)
-    for path in ('pages/DemoCatalog.ets', 'pages/Index.ets', 'pages/MarkdownPlayground.ets',
-                 'config/DemoReplies.ets', 'config/MarkdownSamples.ets'):
-        source = 'entry/src/main/ets/' + path
-        files[source] = read_text_file(ROOT / source)
+    # The demo can be copied onto a blank Stage app. Minimal host configs
+    # remain independent of MPChart, including the enhanced Markdown example.
+    demo = ROOT / 'entry/src/main'
+    for source in (demo / 'ets').rglob('*.ets'):
+        files[source.relative_to(ROOT).as_posix()] = read_text_file(source)
+    config = files['entry/src/main/ets/config/DemoConfig.ets'].decode()
+    require("static apiKey: string = '';" in config and 'static useMock: boolean = true;' in config,
+            'Restore the offline demo defaults before packaging')
+    image = 'entry/src/main/resources/base/media/lake_ride.svg'
+    files[image] = read_text_file(ROOT / image)
     files.update(examples())
+    demo_entry = json.loads(files['examples/enhanced/entry/oh-package.json5'])
+    chart = json.loads((ROOT / 'entry/oh-package.json5').read_bytes())['dependencies']['@ohos/mpchart']
+    demo_entry['dependencies']['@ohos/mpchart'] = chart
+    files['examples/demo/entry/oh-package.json5'] = (json.dumps(demo_entry, indent=2) + '\n').encode()
+    files['examples/demo/oh-package.json5'] = files['examples/enhanced/oh-package.json5']
     for module in MODULES:
         name = module.replace('-', '_') + '.har'
         data = (ROOT / module / OUTPUTS / name).read_bytes()

@@ -2,10 +2,12 @@ import {
   A2uiAction, A2uiActionType, A2uiMessage, A2uiSurface, A2uiSurfaceStore,
   A2uiComponentContext, ComponentCatalog, A2uiParser, A2uiOp
 } from './model/A2uiMessage';
-import { A2uiClient, A2uiClientMessage } from './A2uiClient';
+import { A2uiClient, A2uiClientMessage, A2uiModelMessage } from './A2uiClient';
 import { A2uiBinding } from './model/JsonPointer';
 import { A2uiLayout, A2uiInstance } from './model/A2uiLayout';
 import { A2uiDateTime } from './model/A2uiDateTime';
+import { A2uiIndex, A2uiLiteral } from './model/A2uiProfile';
+import { A2uiTextFormat } from './model/A2uiTextFormat';
 import { A2uiDataModel } from './model/A2uiDataModel';
 import { A2uiChoices, A2uiOption } from './model/A2uiChoices';
 
@@ -40,12 +42,55 @@ export class A2uiRendererController {
   private submissions: Map<string, Submission> = new Map();
   private sources: Map<string, PressSource> = new Map();
   private dispatched: WeakMap<A2uiAction, PressSource> = new WeakMap();
+  // A later component patch can hide a password field while its value remains in the model.
+  private protectedPaths: WeakMap<A2uiSurface, Set<string>> = new WeakMap();
+  private modelPolicy: (surfaceId: string) => boolean = () => false;
+  private eventPolicy: ((action: A2uiAction) => boolean) | undefined = undefined;
+  private streamReady: () => boolean;
   private isCurrent: () => boolean = () => true;
   private actionListener: (action: A2uiAction) => void = () => {};
 
-  constructor(catalog: ComponentCatalog = new ComponentCatalog()) {
+  constructor(catalog: ComponentCatalog = new ComponentCatalog(), streamReady: () => boolean = () => true) {
+    this.streamReady = streamReady;
     this.catalog = catalog;
     this.store = new A2uiSurfaceStore(catalog);
+  }
+
+  /** Sending the data model is a separate opt-in from handling a button. */
+  setModelPolicy(policy: (surfaceId: string) => boolean): void {
+    this.modelPolicy = policy;
+    this.version++;
+  }
+
+  setEventPolicy(policy: (action: A2uiAction) => boolean): void { this.eventPolicy = policy; }
+
+  canSync(surfaceId: string): boolean {
+    const surface = this.store.get(surfaceId);
+    if (!surface?.sendDataModel || this.pending(surfaceId) || this.protectedPaths.has(surface)) { return false; }
+    for (const node of surface.components.values()) {
+      if (node.props.get('obscured') === true) { return false; }
+    }
+    try { return this.modelPolicy(surfaceId) === true; } catch (_) { return false; }
+  }
+
+  modelMessage(): A2uiModelMessage | undefined {
+    const surfaces: Record<string, Object> = {};
+    for (const surface of this.store.all()) {
+      if (!surface.sendDataModel) { continue; }
+      if (!this.canSync(surface.id)) { return undefined; }
+      surfaces[surface.id] = A2uiDataModel.object(surface.data);
+    }
+    if (!Object.keys(surfaces).length) { return undefined; }
+    A2uiDataModel.validate(surfaces);
+    return { version: this.catalog.profile.version, surfaces };
+  }
+
+  pending(surfaceId: string): boolean {
+    const version = this.version;
+    if (!this.streamReady()) { return true; }
+    const surface = this.store.get(surfaceId);
+    if (!surface?.version) { return false; }
+    return !surface.rootIds.length || surface.layout?.pending === true;
   }
 
   setActionListener(listener: (action: A2uiAction) => void): void {
@@ -62,12 +107,15 @@ export class A2uiRendererController {
   }
 
   private update(message: A2uiMessage, editingScope: string): string[] {
+    const id = message.surfaceId;
+    const modal = this.modals.get(id);
+    const trigger = modal?.children[0];
+    const content = modal?.children[1];
     const result = this.store.apply(message, editingScope);
-    if (result.valid) {
-      const id = message.surfaceId;
-      const modal = this.modals.get(id);
-      if (modal && (message.op !== A2uiOp.UPDATE_DATA ||
-        this.surface(id)?.layout?.modal(modal.node.id, modal.scope) !== modal)) {
+    if (result.valid && !result.unchanged) {
+      if (modal && ((!this.catalog.profile.strict && message.op !== A2uiOp.UPDATE_DATA) ||
+        this.surface(id)?.layout?.modal(modal.node.id, modal.scope) !== modal ||
+        modal.children[0] !== trigger || modal.children[1] !== content)) {
         this.modals.delete(id);
         this.interactionRevision++;
       }
@@ -118,7 +166,8 @@ export class A2uiRendererController {
   // AGenUI ModalComponent (Apache-2.0): child zero opens the dialog, child one stays off the page.
   openModal(surfaceId: string, id: string, scope: string = ''): boolean {
     const modal = this.surface(surfaceId)?.layout?.modal(id, scope);
-    if (!modal || modal.children.length !== 2 || this.modals.has(surfaceId) || this.isSubmitting(surfaceId)) {
+    if (!modal || this.pending(surfaceId) || modal.children.length !== 2 ||
+      this.modals.has(surfaceId) || this.isSubmitting(surfaceId)) {
       return false;
     }
     const trigger = modal.children[0];
@@ -187,6 +236,7 @@ export class A2uiRendererController {
     }
     if (patch !== undefined && this.apply({ op: A2uiOp.UPDATE_DATA, surfaceId: id, data: patch }).length === 0) {
       this.dismissModal(id);
+      this.cancelSubmit(id);
       return A2uiSubmitStatus.APPLIED;
     }
     state.pending = false;
@@ -196,7 +246,7 @@ export class A2uiRendererController {
   }
 
   emitAction(action: A2uiAction): void {
-    this.actionListener(action);
+    if (!this.pending(action.surfaceId)) { this.actionListener(action); }
   }
 
   optionLabel(surfaceId: string, option: A2uiOption, scope: string): string {
@@ -225,10 +275,20 @@ export class A2uiRendererController {
       A2uiLayout.resolve(value, surface.data, scope), this.resolve(surfaceId, componentId, 'value', scope));
   }
 
+  buttonEnabled(surfaceId: string, componentId: string, scope: string = ''): boolean {
+    const revision = this.version;
+    const node = this.store.get(surfaceId)?.components.get(componentId);
+    if (!node || node.type !== 'button' || this.pending(surfaceId) || this.isSubmitting(surfaceId)) { return false; }
+    if (node.props.get('enabled') !== undefined && this.resolve(surfaceId, componentId, 'enabled', scope) !== true) {
+      return false;
+    }
+    return !this.catalog.profile.modern || this.validationError(surfaceId, componentId, scope) === '';
+  }
+
   private canPress(surfaceId: string, componentId: string, scope: string): boolean {
     const surface = this.store.get(surfaceId);
     const node = surface?.components.get(componentId);
-    if (!surface || !node || node.type !== 'button' || this.isSubmitting(surfaceId)) { return false; }
+    if (!surface || !node || node.type !== 'button' || this.pending(surfaceId) || this.isSubmitting(surfaceId)) { return false; }
     const button = surface.layout?.button(componentId, scope);
     if (surface.layout && !button) { return false; }
     const enabled = node.props.get('enabled');
@@ -255,6 +315,9 @@ export class A2uiRendererController {
     const action: A2uiAction = { type: node.props.get('request') === true ?
       A2uiActionType.FUNCTION_REQUEST : A2uiActionType.PRESS, name, surfaceId, componentId };
     if (scope) { action.scope = scope; }
+    if (surface.version) { action.version = surface.version; }
+    const description = this.resolve(surfaceId, componentId, 'userMessage', scope);
+    if (typeof description === 'string') { action.userMessage = description; }
     if (node.context) {
       const context: Record<string, Object> = {};
       for (const key of Object.keys(node.context)) {
@@ -265,12 +328,57 @@ export class A2uiRendererController {
       try { action.context = A2uiDataModel.object(context, true); }
       catch (e) { return; }
     }
+    if (surface.version && !this.allowEvent(surface, node.id, action, scope)) { return; }
     if (action.type === A2uiActionType.PRESS) {
       const source: PressSource = { id: surfaceId, scope, componentId, name };
       this.sources.set(surfaceId, source);
       this.dispatched.set(action, source);
     }
     this.emitAction(action);
+  }
+
+  private allowEvent(surface: A2uiSurface, componentId: string, action: A2uiAction, scope: string): boolean {
+    const source = surface.components.get(componentId);
+    const targets = new Set<string>();
+    this.protectedPaths.get(surface)?.forEach((path: string) => { targets.add(path); });
+    // The button and the password need not belong to the same template row.
+    for (const field of surface.layout?.obscuredInputs() ?? []) {
+      const path = A2uiBinding.path(field.node.props.get('value'));
+      if (path !== undefined) { targets.add(A2uiBinding.pointer(path, field.scope)); }
+      const secret = this.resolve(surface.id, field.node.id, 'value', field.scope);
+      if (typeof secret === 'string' && secret.length && (action.userMessage?.includes(secret) ||
+        this.includesText(action.context, secret))) { return false; }
+    }
+    for (const target of targets) {
+      if (source?.context && Object.keys(source.context).some((key: string) =>
+        this.referencesPassword(source.context?.[key], target, scope))) { return false; }
+      if (this.referencesPassword(source?.props.get('userMessage'), target, scope)) { return false; }
+    }
+    if (!this.eventPolicy) { return true; }
+    try { return this.eventPolicy(action) === true; } catch (_) { return false; }
+  }
+
+  private includesText(value: Object | undefined, text: string): boolean {
+    if (typeof value === 'string') { return value.includes(text); }
+    if (!value || typeof value !== 'object') { return false; }
+    const record = value as Record<string, Object>;
+    return Object.keys(record).some((key: string) => this.includesText(record[key], text));
+  }
+
+  private referencesPassword(value: Object | undefined, target: string, scope: string): boolean {
+    if (value instanceof A2uiLiteral) {
+      return Object.keys(value.entries).some((key: string) => this.referencesPassword(value.entries[key], target, scope));
+    }
+    if (Array.isArray(value)) {
+      return (value as Object[]).some((item: Object) => this.referencesPassword(item, target, scope));
+    }
+    if (value instanceof A2uiIndex) { return this.referencesPassword(value.offset, target, scope); }
+    const path = A2uiBinding.path(value);
+    const paths = value instanceof A2uiTextFormat ? value.paths : (path === undefined ? [] : [path]);
+    return paths.some((source: string) => {
+      const pointer = A2uiBinding.pointer(source, scope);
+      return target === pointer || target.startsWith(pointer + '/');
+    });
   }
 
   picker(surfaceId: string, componentId: string, scope: string = ''): A2uiDateTime | undefined {
@@ -281,6 +389,7 @@ export class A2uiRendererController {
   }
 
   changeValue(surfaceId: string, componentId: string, value: Object, scope: string = ''): string[] {
+    if (this.pending(surfaceId)) { return ['Card is still loading']; }
     const surface = this.store.get(surfaceId);
     const node = surface?.components.get(componentId);
     const item = surface?.layout?.input(componentId, scope);
@@ -300,6 +409,11 @@ export class A2uiRendererController {
         const path = A2uiBinding.pointer(binding, scope);
         const errors = this.update({ op: A2uiOp.UPDATE_DATA, surfaceId, path, value }, scope);
         if (errors.length > 0) { return errors; }
+        if (surface?.version && node.props.get('obscured') === true) {
+          const paths = this.protectedPaths.get(surface) ?? new Set<string>();
+          paths.add(path);
+          this.protectedPaths.set(surface, paths);
+        }
       } catch (e) { return [(e as Error).message]; }
     } else if (item) {
       this.cancelSubmit(surfaceId);
@@ -309,6 +423,10 @@ export class A2uiRendererController {
     if (item) { item.touched = true; }
     const action: A2uiAction = { type: A2uiActionType.CHANGE, surfaceId, componentId, value };
     if (scope) { action.scope = scope; }
+    if (surface?.version && (node.props.get('obscured') === true ||
+      (binding !== undefined && this.protectedPaths.get(surface)?.has(A2uiBinding.pointer(binding, scope))))) {
+      action.value = undefined;
+    }
     this.emitAction(action);
     return [];
   }

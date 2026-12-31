@@ -1,8 +1,11 @@
-import { ChatTheme, MarkdownActions, MarkdownPreview, MarkdownRenderer } from '@arkgenie/chat-ui';
+import {
+  ChatTheme, MarkdownActions, MarkdownAnchor, MarkdownDocument, MarkdownNavigation,
+  MarkdownPreview, MarkdownReferences, MarkdownRenderer, MarkdownViewport
+} from '@arkgenie/chat-ui';
 import { RichMarkdown } from '@arkgenie/rich-markdown';
 import { markdownSample } from '../config/MarkdownSamples';
 
-const SAMPLES: string[] = ['宽表', '引用与脚注', '公式', '长代码', '10 KiB', '50 KiB', '100 KiB'];
+const SAMPLES: string[] = ['宽表', '引用与脚注', '公式', '长代码', '10 KiB', '50 KiB', '100 KiB', '混排'];
 
 @ComponentV2
 struct OptionChip {
@@ -23,10 +26,10 @@ struct OptionChip {
 @ComponentV2
 export struct MarkdownPlayground {
   @Event onBack: () => void = () => {};
-  @Local private enhanced: boolean = false;
-  @Local private selected: number = 0;
+  @Local private enhanced: boolean = true;
+  @Local private selected: number = 7;
   @Local private editing: boolean = false;
-  @Local private source: string = markdownSample(0);
+  @Local private source: string = markdownSample(7);
   @Local private cursor: number = this.source.length;
   @Local private playing: boolean = false;
   @Local private fast: boolean = false;
@@ -35,9 +38,28 @@ export struct MarkdownPlayground {
   @Local private large: boolean = false;
   private preview: MarkdownPreview = new MarkdownPreview();
   private scroll: Scroller = new Scroller();
+  private viewport: MarkdownViewport = new MarkdownViewport(this.scroll);
+  private document: MarkdownDocument = new MarkdownDocument();
+  @Local private navigation: MarkdownNavigation | undefined = undefined;
+  @Local private wrapCode: boolean = true;
+  @Local private directory: boolean = false;
+  @Local private indexed: boolean = false;
   private timer: number = -1;
 
-  aboutToDisappear(): void { this.pause(); }
+  aboutToAppear(): void {
+    this.navigation = this.viewport.connect(this.getUIContext());
+  }
+
+  aboutToDisappear(): void {
+    this.pause();
+    if (this.navigation) { this.navigation.current = ''; }
+  }
+
+  @Computed
+  get references(): MarkdownReferences {
+    return this.document.update([this.source.slice(0, this.cursor)], this.cursor < this.source.length, 0,
+      this.navigation, this.indexed);
+  }
 
   @Computed
   get rendered(): string {
@@ -63,6 +85,8 @@ export struct MarkdownPlayground {
 
   private reset(index: number): void {
     this.pause();
+    if (this.navigation) { this.navigation.current = ''; }
+    this.indexed = false;
     this.selected = index;
     this.source = markdownSample(index);
     this.cursor = this.source.length;
@@ -101,11 +125,34 @@ export struct MarkdownPlayground {
     }.width('100%').height(56).padding({ left: 6, right: 8 })
     Scroll() {
       Row({ space: 4 }) {
-        ForEach(SAMPLES, (label: string, index: number) => {
-          OptionChip({ label, active: this.selected === index, theme: this.theme, selectOption: () => this.reset(index) })
-        }, (label: string) => label)
+        ForEach([7, 0, 1, 2, 3, 4, 5, 6], (index: number) => {
+          OptionChip({ label: SAMPLES[index], active: this.selected === index, theme: this.theme,
+            selectOption: () => this.reset(index) })
+        }, (index: number) => String(index))
       }.padding({ left: 14, right: 14 })
     }.width('100%').scrollable(ScrollDirection.Horizontal).align(Alignment.Start).scrollBar(BarState.Off)
+  }
+
+  @Builder
+  contents(): void {
+    Column({ space: 10 }) {
+      Text('目录').fontSize(21).fontWeight(FontWeight.Bold).fontColor(this.theme.assistantTextColor).width('100%')
+      if (this.references.outline.headings.length === 0) {
+        Text('当前内容没有标题').fontSize(15).fontColor(this.theme.controlColor)
+      }
+      List() {
+        Repeat<MarkdownAnchor>(this.references.outline.headings).each((entry: RepeatItem<MarkdownAnchor>) => {
+          ListItem() {
+            Text(entry.item.label).width('100%').fontSize(entry.item.level <= 2 ? 17 : 15)
+              .fontColor(this.theme.assistantTextColor).fontWeight(entry.item.level <= 2 ? FontWeight.Medium : FontWeight.Normal)
+              .padding({ left: Math.max(0, entry.item.level - 2) * 16, top: 13, bottom: 13 })
+          }.onClick(() => {
+            this.navigation?.jump(entry.item);
+            this.directory = false;
+          })
+        }).key((item: MarkdownAnchor) => item.key).virtualScroll()
+      }.width('100%').layoutWeight(1)
+    }.width('100%').height('100%').padding(20).backgroundColor(this.theme.assistantBubbleColor)
   }
 
   @Builder
@@ -113,6 +160,11 @@ export struct MarkdownPlayground {
     Row() {
       OptionChip({ label: '原生', active: !this.enhanced, theme: this.theme, selectOption: () => { this.enhanced = false; } })
       OptionChip({ label: '增强', active: this.enhanced, theme: this.theme, selectOption: () => { this.enhanced = true; } })
+      OptionChip({ label: '目录', active: this.directory, theme: this.theme, selectOption: () => {
+        this.pause();
+        this.indexed = true;
+        this.directory = true;
+      } })
       Blank()
       OptionChip({ label: '大字', active: this.large, theme: this.theme, selectOption: () => { this.large = !this.large; this.changeTheme(); } })
       OptionChip({ label: '深色', active: this.dark, theme: this.theme, selectOption: () => { this.dark = !this.dark; this.changeTheme(); } })
@@ -122,16 +174,20 @@ export struct MarkdownPlayground {
         if (this.enhanced) {
           RichMarkdown({
             content: this.rendered, streaming: this.cursor < this.source.length, theme: this.theme,
+            references: this.references, wrapCode: this.wrapCode,
             identity: String(this.selected), onLink: (url: string) => this.link(url)
           })
         } else {
           MarkdownRenderer({
             content: this.rendered, streaming: this.cursor < this.source.length, theme: this.theme,
-            onLink: (url: string) => this.link(url)
+            references: this.references, onLink: (url: string) => this.link(url)
           })
         }
       }.padding(15).width('100%').backgroundColor(this.theme.assistantBubbleColor).borderRadius(18)
-    }.width('100%').padding({ left: 14, right: 14 }).layoutWeight(1).align(Alignment.TopStart)
+    }.id(this.viewport.id).width('100%').padding({ left: 14, right: 14 }).layoutWeight(1).align(Alignment.TopStart)
+      .bindSheet(this.directory, this.contents(), {
+        height: SheetSize.MEDIUM, showClose: true, onDisappear: () => { this.directory = false; }
+      })
     Column({ space: 8 }) {
       Progress({ value: this.cursor, total: Math.max(1, this.source.length) })
         .height(4).width('100%').color(this.theme.quoteBorderColor).backgroundColor(this.theme.codeBlockBackground)
@@ -144,6 +200,10 @@ export struct MarkdownPlayground {
           })
         OptionChip({ label: '单步', active: false, theme: this.theme, selectOption: () => { this.pause(); this.next(); } })
         OptionChip({ label: this.fast ? '快放' : '常速', active: false, theme: this.theme, selectOption: () => { this.fast = !this.fast; } })
+        if (this.enhanced && this.source.includes('```')) {
+          OptionChip({ label: this.wrapCode ? '横滑' : '换行', active: false, theme: this.theme,
+            selectOption: () => { this.wrapCode = !this.wrapCode; } })
+        }
         Blank()
         OptionChip({ label: '看全文', active: false, theme: this.theme, selectOption: () => { this.pause(); this.cursor = this.source.length; } })
       }.width('100%')

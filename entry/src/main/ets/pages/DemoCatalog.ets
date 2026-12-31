@@ -18,6 +18,7 @@ function fareBadge(context: A2uiComponentContext): void {
 
 export function createDemoCatalog(): ComponentCatalog {
   const catalog = new ComponentCatalog();
+  catalog.formatText = true;
   catalog.registerGrid();
   catalog.registerSlider();
   catalog.registerComponent('FareBadge', wrapBuilder(fareBadge), ['seat', 'price']);
