@@ -145,7 +145,7 @@ struct Index {
 
 ### 增强 Markdown
 
-宿主可额外依赖 `"@arkgenie/rich-markdown": "file:../rich-markdown"`。该模块使用 `@luvi/lv-markdown-in` 3.4.7 及其公式和高亮依赖。只用 `chat-ui` 时无需引入这些包。
+宿主可额外依赖 `"@arkgenie/rich-markdown": "file:../rich-markdown"`。该模块使用 `@luvi/lv-markdown-in` 3.4.8 及其公式和高亮依赖。只用 `chat-ui` 时无需引入这些包。
 
 ```ts
 import { ChatView, MarkdownRenderContext } from '@arkgenie/chat-ui';

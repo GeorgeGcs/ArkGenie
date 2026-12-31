@@ -7,6 +7,6 @@
   "license": "Apache-2.0",
   "dependencies": {
     "@arkgenie/chat-ui": "file:../chat-ui",
-    "@luvi/lv-markdown-in": "3.4.7"
+    "@luvi/lv-markdown-in": "3.4.8"
   }
 }

@@ -54,12 +54,13 @@ The [15.3.0 inline rules](https://github.com/markdown-it/markdown-it/tree/7963b5
 
 The [lv-markdown-in demo](https://gitcode.com/weixin_44640245/lv-markdown-in/tree/984dc3f55c749a5677d79f45ef0a04ae9b89a3fc/entry/src/main/ets) inspired the grouped examples, segmented controls and the separation of draft text from the applied preview in the card editor. The gallery uses HarmonyOS system symbols. `MarkdownActions` adapts `DemoFeedback.ets` for the system clipboard. `RichMarkdown` integrates the callbacks and inline builder patterns in `TableInteractionDemoPage`, `TablePreview`, `TextSelectionDemoPage` and `PluginDemoPage`. Copyright (C) 2023-present LiuWei. The [MIT license](chat-ui/src/main/resources/rawfile/third_party/lv-markdown-in-demo.LICENSE) is included in both modules.
 
-The optional `rich-markdown` module uses the published [@luvi/lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in) package, version `3.4.7`. The renderer and its dependencies are installed by OHPM. The following license files are included in the module.
+The optional `rich-markdown` module uses [@luvi/lv-markdown-in](https://gitcode.com/weixin_44640245/lv-markdown-in/tree/e37db95ee9f1aefd86b633526288af60ce41ec89/markdown) from OHPM. The module includes the following notices, including those bundled with the renderer.
 
 | Package | License |
 | --- | --- |
-| `@luvi/lv-markdown-in` 3.4.7 | [MIT](rich-markdown/src/main/resources/rawfile/third_party/lv-markdown-in.LICENSE) |
-| `@luvi/html2md` 1.0.3 | [MIT](rich-markdown/src/main/resources/rawfile/third_party/html2md.LICENSE) |
+| `@luvi/lv-markdown-in` 3.4.8 | [MIT](rich-markdown/src/main/resources/rawfile/third_party/lv-markdown-in.LICENSE) |
+| htmlparser2 10.0.0 and its dependencies | [Bundled licenses](rich-markdown/src/main/resources/rawfile/third_party/htmlparser2.LICENSE) |
+| Mermaid and its dependencies | [Bundled licenses](rich-markdown/src/main/resources/rawfile/third_party/mermaid.LICENSE) |
 | `@cangjie-tpc/formula_hybrid` 1.3.0 | [MIT](rich-markdown/src/main/resources/rawfile/third_party/formula_hybrid.LICENSE) |
 | `@cangjie-tpc/prism_hybrid` 1.2.6 | [Apache-2.0](rich-markdown/src/main/resources/rawfile/third_party/prism_hybrid.LICENSE) |
 
