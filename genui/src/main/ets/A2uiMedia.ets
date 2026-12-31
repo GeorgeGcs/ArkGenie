@@ -5,6 +5,7 @@
  */
 import { ApplicationStateChangeCallback, common } from '@kit.AbilityKit';
 import { A2uiMediaPolicy, A2uiPlayback, mediaTime } from './model/A2uiPlayback';
+import { A2uiTheme } from './model/A2uiAppearance';
 import { AudioTrack } from './AudioTrack';
 
 class VideoSession {
@@ -20,6 +21,8 @@ class VideoSession {
 
 @ComponentV2
 export struct A2uiMedia {
+  @Param theme: A2uiTheme = new A2uiTheme();
+  @Param poster: string = '';
   @Require @Param url: string;
   @Require @Param video: boolean;
   @Require @Param description: string;
@@ -191,10 +194,13 @@ export struct A2uiMedia {
       } else if (this.status === 'loading') {
         LoadingProgress().width(32).height(32).color(Color.White)
       } else {
+        if (this.poster) {
+          Image(this.poster).objectFit(ImageFit.Cover).width('100%').height('100%').accessibilityLevel('no')
+        }
         Button({ type: ButtonType.Circle }) {
           SymbolGlyph($r('sys.symbol.play_fill')).fontSize(24).fontColor([Color.White])
         }
-        .width(54).height(54).backgroundColor('#30FFFFFF').accessibilityText(this.action + '视频')
+        .width(54).height(54).backgroundColor(this.poster ? '#80000000' : '#30FFFFFF').accessibilityText(this.action + '视频')
         .onClick(() => this.toggle())
       }
     }
@@ -204,7 +210,7 @@ export struct A2uiMedia {
   build() {
     Column({ space: 10 }) {
       if (this.description) {
-        Text(this.description).fontSize(15).fontColor('#182431').fontWeight(FontWeight.Medium).width('100%')
+        Text(this.description).fontSize(15).fontColor(this.theme.foreground).fontWeight(FontWeight.Medium).width('100%')
       }
       if (this.available) {
         if (this.video) { this.screen() }
@@ -218,32 +224,32 @@ export struct A2uiMedia {
             }
           }
           .accessibilityText(this.action + (this.video ? '视频' : '音频'))
-          .width(42).height(42).backgroundColor('#165ED5')
+          .width(42).height(42).backgroundColor(this.theme.primary)
           .enabled(this.status !== 'loading').onClick(() => this.toggle())
           Column() {
             Row() {
-              Text(this.action).fontSize(13).fontColor('#204678').onClick(() => this.toggle())
+              Text(this.action).fontSize(13).fontColor(this.theme.accent).onClick(() => this.toggle())
               Blank()
               Text(mediaTime(this.elapsed) + ' / ' + mediaTime(this.duration))
-                .fontSize(12).fontColor('#465978').fontFamily('monospace')
+                .fontSize(12).fontColor(this.theme.secondary).fontFamily('monospace')
             }.width('100%')
             Slider({
               min: 0, max: Math.max(1, this.duration), step: 0.1, value: this.elapsed
             }).width('100%').height(28).blockSize({ width: 14, height: 14 })
-              .selectedColor('#165ED5').trackColor('#D1DDEC')
+              .selectedColor(this.theme.primary).trackColor(this.theme.border)
               .enabled(this.duration > 0 && (this.status === 'playing' || this.status === 'paused'))
               .onChange((value: number, mode: SliderChangeMode) => this.seek(value, mode))
           }.layoutWeight(1)
         }.width('100%')
         if (this.status === 'error') {
-          Text('暂时无法播放，请检查资源后重试。').fontColor('#9C391F').fontSize(13).width('100%')
+          Text('暂时无法播放，请检查资源后重试。').fontColor(this.theme.danger).fontSize(13).width('100%')
         }
       } else {
         Text(!this.ready ? '内容接收中' : (this.video ? '视频未授权' : '音频未授权'))
-          .fontSize(14).fontColor('#536780').width('100%')
+          .fontSize(14).fontColor(this.theme.secondary).width('100%')
       }
     }
-    .padding(14).width('100%').backgroundColor('#F1F5FC').borderRadius(16)
+    .padding(14).width('100%').backgroundColor(this.theme.field).borderRadius(16)
     .onVisibleAreaChange([0], (visible: boolean) => { if (!visible) { this.stop(); } })
   }
 }

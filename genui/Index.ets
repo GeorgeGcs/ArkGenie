@@ -17,8 +17,10 @@ export {
   ComponentCatalog
 } from './src/main/ets/model/A2uiMessage';
 export { A2uiRendererController, A2uiSubmitStatus } from './src/main/ets/A2uiRendererController';
-export { A2uiClient, A2uiCapabilities, A2uiClientAction, A2uiClientMessage } from './src/main/ets/A2uiClient';
+export { A2uiClient, A2uiCapabilities, A2uiClientAction, A2uiClientMessage, A2uiModelMessage } from './src/main/ets/A2uiClient';
+export { A2uiProfile, BASIC_V1, BASIC_V09 } from './src/main/ets/model/A2uiProfile';
 export { A2uiSurfaceView } from './src/main/ets/A2uiRenderer';
+export { A2uiTextStyle, A2uiTheme, A2uiBreakpoint } from './src/main/ets/model/A2uiAppearance';
 export { A2uiLayout, A2uiInstance } from './src/main/ets/model/A2uiLayout';
 export { A2uiOption } from './src/main/ets/model/A2uiChoices';
 export { A2uiStream } from './src/main/ets/model/A2uiStream';

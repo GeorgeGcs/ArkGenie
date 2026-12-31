@@ -1,7 +1,9 @@
+import { A2uiIndex, A2uiLiteral } from './A2uiProfile';
+import { A2uiTextFormat } from './A2uiTextFormat';
 import { A2uiDateTime } from './A2uiDateTime';
 import { JsonPointer, A2uiBinding } from './JsonPointer';
 import { A2uiChoices } from './A2uiChoices';
-import type { A2uiComponentNode, A2uiSurface } from './A2uiMessage';
+import { A2uiProps, A2uiComponentNode, A2uiSurface } from './A2uiMessage';
 
 export class A2uiGraphLimits {
   static readonly MAX_DEPTH: number = 64;
@@ -46,6 +48,7 @@ class RenderItem implements A2uiInstance {
 /** 展开列表时父项的路径只传给当前分支，子模板可在不同列表中重复使用。 */
 export class A2uiLayout {
   private count: number = 0;
+  readonly pending: boolean;
   readonly roots: A2uiInstance[] = [];
   private lengths: number[] = [];
   private inputs: Map<string, A2uiInstance> = new Map();
@@ -54,6 +57,15 @@ export class A2uiLayout {
   private hasBoundInputs: boolean = false;
 
   constructor(surface: A2uiSurface) {
+    this.pending = false;
+    if (surface.version) {
+      for (const node of surface.components.values()) {
+        if (node.children.some((child: string) => !surface.components.has(child))) {
+          this.pending = true;
+          break;
+        }
+      }
+    }
     for (const id of surface.rootIds) {
       this.visit(surface, id, '', [], this.roots);
     }
@@ -156,6 +168,14 @@ export class A2uiLayout {
     return this.inputs.get(scope.length + ':' + scope + id);
   }
 
+  obscuredInputs(): A2uiInstance[] {
+    const result: A2uiInstance[] = [];
+    for (const item of this.inputs.values()) {
+      if (item.node.props.get('obscured') === true) { result.push(item); }
+    }
+    return result;
+  }
+
   button(id: string, scope: string): A2uiInstance | undefined {
     return this.buttons.get(scope.length + ':' + scope + id);
   }
@@ -169,6 +189,19 @@ export class A2uiLayout {
   }
 
   static resolve(value: Object | undefined, data: Record<string, Object>, scope: string): Object | undefined {
+    if (value instanceof A2uiLiteral) {
+      const resolved: Record<string, Object> = {};
+      for (const key of Object.keys(value.entries)) {
+        const nested = A2uiLayout.resolve(value.entries[key], data, scope);
+        if (nested !== undefined) { resolved[key] = nested; }
+      }
+      return resolved;
+    }
+    if (Array.isArray(value)) {
+      return (value as Object[]).map((entry: Object) => A2uiLayout.resolve(entry, data, scope) ?? null);
+    }
+    if (value instanceof A2uiIndex) { return value.resolve(data, scope); }
+    if (value instanceof A2uiTextFormat) { return value.render(data, scope); }
     const path = A2uiBinding.path(value);
     if (path === undefined) { return value; }
     return JsonPointer.get(data, A2uiBinding.pointer(path, scope));
@@ -178,6 +211,11 @@ export class A2uiLayout {
     value: Object | undefined): boolean {
     const min = A2uiLayout.resolve(node.props.get('min'), data, scope) ?? 0;
     const max = A2uiLayout.resolve(node.props.get('max'), data, scope) ?? 100;
+    const steps = node.props.get('steps');
+    if (typeof steps === 'number' && typeof value === 'number' && typeof min === 'number' && typeof max === 'number') {
+      const units = (value - min) * steps / (max - min);
+      if (Math.abs(units - Math.round(units)) > 0.0001) { return false; }
+    }
     return typeof min === 'number' && typeof max === 'number' && Number.isFinite(min) &&
       Number.isFinite(max) && max > min && Number.isFinite(max - min) &&
       (value === undefined || (typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max));
@@ -192,7 +230,13 @@ export class A2uiLayout {
   private visit(surface: A2uiSurface, id: string, scope: string, path: string[], result: A2uiInstance[]): void {
     if (!A2uiRenderGuard.canEnter(id, path)) { throw new Error('Invalid component path'); }
     const node = surface.components.get(id);
-    if (!node) { return; }
+    if (!node) {
+      if (surface.version) {
+        if (++this.count > A2uiGraphLimits.MAX_RENDER_NODES) { throw new Error('Too many pending children'); }
+        result.push(new RenderItem({ id, type: 'pending', children: [], props: new A2uiProps() }, scope, []));
+      }
+      return;
+    }
     const extra = node.table ? node.table.length * node.table[0].length : (node.options?.length ?? 0);
     this.count += 1 + extra;
     if (this.count > A2uiGraphLimits.MAX_RENDER_NODES) { throw new Error('Too many rendered components'); }
@@ -224,6 +268,25 @@ export class A2uiLayout {
       const value = A2uiLayout.resolve(node.props.get('value'), surface.data, scope);
       if (value !== undefined && !A2uiChoices.valid(value, node.options ?? [], node.props.get('multiple') === true)) {
         throw new Error('Invalid selection');
+      }
+    }
+    if (surface.version === '1.0') {
+      for (const value of [node.style?.accessibilityLabel, node.style?.accessibilityDescription, node.style?.accessibilityHidden]) {
+        if (value !== undefined) { A2uiLayout.resolve(value, surface.data, scope); }
+      }
+      for (const key of node.props.keys()) {
+        const prop = node.props.get(key);
+        if (prop instanceof A2uiIndex) { prop.resolve(surface.data, scope); }
+      }
+      if (node.context) {
+        for (const key of Object.keys(node.context)) {
+          const prop = node.context[key];
+          if (prop instanceof A2uiIndex || prop instanceof A2uiLiteral || Array.isArray(prop) ||
+            prop instanceof A2uiTextFormat) {
+            A2uiLayout.resolve(prop, surface.data, scope);
+            this.hasBoundInputs = true;
+          }
+        }
       }
     }
     if (scope) {

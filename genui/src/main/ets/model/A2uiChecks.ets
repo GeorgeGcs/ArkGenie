@@ -10,6 +10,7 @@ type Resolver = (value: Object) => Object | undefined;
 type Test = (resolve: Resolver, current: Object | undefined) => boolean | undefined;
 
 interface CheckRule {
+  binding?: Object;
   test: Test;
   message: string;
 }
@@ -86,19 +87,35 @@ export class A2uiChecks {
   private count: number = 0;
   readonly paths: string[] = [];
 
-  constructor(value: Object, field: boolean) {
+  constructor(value: Object, field: boolean, modern: boolean = false) {
     if (!Array.isArray(value) || value.length > 16) { throw new Error('Invalid check count'); }
     for (const entry of value as Object[]) {
       const item = object(entry);
       const message = item['message'];
       if (typeof message !== 'string' || !message.trim() || message.length > 256 ||
         item['condition'] === undefined || Object.keys(item).length !== 2) { throw new Error('Invalid check rule'); }
-      this.rules.push({ test: this.compile(item['condition'], field, 0), message });
+      const condition = item['condition'];
+      const binding = modern && A2uiBinding.path(condition) !== undefined ? condition : undefined;
+      this.rules.push({ test: this.compile(condition, field, 0), message, binding });
     }
   }
 
   firstError(resolve: Resolver, current?: Object): string {
     for (const rule of this.rules) {
+      if (rule.binding !== undefined) {
+        // Basic 1.0 accepts either a boolean or a path-bound ValidationResult.
+        const value = resolve(rule.binding);
+        if (value === true) { continue; }
+        if (value && typeof value === 'object' && !Array.isArray(value)) {
+          const status = value as Record<string, Object>;
+          if (status['valid'] === true) { continue; }
+          const message = status['message'];
+          if (status['valid'] === false && typeof message === 'string' && message.trim()) {
+            return message.slice(0, 256);
+          }
+        }
+        return rule.message;
+      }
       if (rule.test(resolve, current) !== true) { return rule.message; }
     }
     return '';

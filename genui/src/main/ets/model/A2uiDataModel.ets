@@ -69,6 +69,30 @@ export class A2uiDataModel {
     }
   }
 
+  // A2UI collection positions are stable. Removing an array entry clears its
+  // value instead of moving every following template to a different scope.
+  static remove(current: Record<string, Object>, path: string): Record<string, Object> {
+    if (!path) { return {}; }
+    const parts = JsonPointer.parts(path);
+    const next = A2uiDataModel.object(current);
+    const parent = JsonPointer.get(next, path.slice(0, path.lastIndexOf('/')));
+    const key = parts[parts.length - 1];
+    if (Array.isArray(parent)) {
+      if (/^(0|[1-9]\d*)$/.test(key) && Number(key) < parent.length) {
+        (parent as (Object | null)[])[Number(key)] = null;
+      }
+    } else if (parent !== null && typeof parent === 'object') {
+      const record = parent as Record<string, Object>;
+      if (Object.keys(record).includes(key)) {
+        const remaining: Record<string, Object> = {};
+        for (const name of Object.keys(record)) { if (name !== key) { remaining[name] = record[name]; } }
+        if (parts.length === 1) { return remaining; }
+        JsonPointer.set(next, path.slice(0, path.lastIndexOf('/')), remaining);
+      }
+    }
+    return next;
+  }
+
   static update(current: Record<string, Object>, data?: Record<string, Object>, path?: string,
     value?: Object): Record<string, Object> {
     const next = A2uiDataModel.object(current);
