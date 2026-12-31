@@ -3,6 +3,7 @@ import { MarkdownInlineView } from './MarkdownInlineView';
 import { MarkdownCodeBlock } from './MarkdownCodeBlock';
 import { MarkdownCopyHandler } from './MarkdownActions';
 import { MarkdownDocument } from './MarkdownDocument';
+import { MarkdownAnchor } from './MarkdownOutline';
 import { MarkdownReferences } from './MarkdownLinks';
 import { MarkdownTable } from './MarkdownTable';
 import { MarkdownTableView } from './MarkdownTableView';
@@ -12,6 +13,7 @@ export { MarkdownBlock } from './StreamingMarkdownParser';
 @ObservedV2
 class BlockItem {
   @Trace block: MarkdownBlock;
+  @Trace wrap: boolean = true;
   @Trace expanded: boolean = false;
   key: string;
   horizontalOffset: number = 0;
@@ -25,6 +27,7 @@ class BlockItem {
 @ObservedV2
 class BlockGroup {
   id: string;
+  node: string = '';
   @Trace items: BlockItem[] = [];
   @Trace placeholder: number = 48;
   first: boolean;
@@ -72,6 +75,8 @@ class BlockGroup {
 struct MarkdownGroup {
   @Require @Param group: BlockGroup;
   @Require @Param theme: ChatTheme;
+  @Param slot: number = 0;
+  @Param start: number = 0;
   @Require @Param references: MarkdownReferences;
   @Param streaming: boolean = false;
   @Param allowImage: (url: string) => boolean = () => false;
@@ -122,6 +127,19 @@ struct MarkdownGroup {
   }
 
   @Builder
+  destination(item: BlockItem, anchor: MarkdownAnchor): void {
+    Row({ space: 8 }) {
+      Column() { this.inline(item) }.layoutWeight(1)
+      if (this.references.navigation?.current === anchor.key) {
+        Button('返回原处').fontSize(13).height(34).padding({ left: 10, right: 10 })
+          .fontColor(this.theme.quoteBorderColor).backgroundColor(this.theme.quoteBackground)
+          .onClick(() => { this.references.navigation?.back(); })
+      }
+    }.width('100%').alignItems(VerticalAlign.Top)
+    .id(this.references.navigation?.node(this.slot, this.start + item.block.offset) ?? '')
+  }
+
+  @Builder
   renderBlock(item: BlockItem): void {
     if (item.block.kind === 'table' && item.block.table) {
       MarkdownTableView({
@@ -134,6 +152,7 @@ struct MarkdownGroup {
       MarkdownCodeBlock({
         content: item.block.text, language: item.block.language, theme: this.theme,
         closed: codeFenceReady(item.block, this.streaming), expanded: item.expanded,
+        wrap: item.wrap, onWrap: () => { item.wrap = !item.wrap; },
         onExpand: () => { item.expanded = !item.expanded; }, onCopied: this.onCopied
       })
     } else if (item.block.kind === 'divider') {
@@ -158,6 +177,8 @@ struct MarkdownGroup {
           .border({ width: { left: 3 }, color: this.theme.quoteBorderColor })
           .backgroundColor(this.theme.quoteBackground)
       }.width('100%').padding({ left: Math.max(0, (item.block.depth ?? 1) - 1) * 16 })
+    } else if (this.references.navigation && this.references.outline.at(this.slot, this.start + item.block.offset)) {
+      this.destination(item, this.references.outline.at(this.slot, this.start + item.block.offset) as MarkdownAnchor)
     } else {
       this.inline(item)
     }
@@ -175,6 +196,7 @@ struct MarkdownGroup {
     }
     .width('100%')
     .alignItems(HorizontalAlign.Start)
+    .id(this.group.node)
     .onAreaChange((_old: Area, area: Area) => {
       if (this.active && Number(area.height) > 0) { this.measured = Number(area.height); }
     })
@@ -186,6 +208,8 @@ struct MarkdownGroup {
 export struct MarkdownRenderer {
   @Require @Param content: string;
   @Param theme: ChatTheme = ChatTheme.default();
+  @Param slot: number = 0;
+  @Param start: number = 0;
   @Param renderMarkdown: boolean = true;
   @Param streaming: boolean = false;
   @Param references: MarkdownReferences | undefined = undefined;
@@ -199,24 +223,56 @@ export struct MarkdownRenderer {
   private parser: StreamingMarkdownParser = new StreamingMarkdownParser();
   private previous: string = '';
   private revision: number = 0;
+  private pending: number = -1;
 
   aboutToAppear(): void { this.update(); }
 
-  @Monitor('content', 'references', 'streaming', 'renderMarkdown')
+  aboutToDisappear(): void { clearTimeout(this.pending); }
+
+  @Monitor('content', 'references', 'streaming', 'renderMarkdown', 'start', 'slot')
   update(): void {
+    clearTimeout(this.pending);
     if (!this.renderMarkdown) { return; }
     this.resolved = this.references ?? this.document.update([this.content], this.streaming);
-    const blocks = this.parser.update(this.content).filter((block: MarkdownBlock) =>
+    const replace = !this.previous || !this.content.startsWith(this.previous);
+    if (!this.streaming && replace) { this.revision++; }
+    // First paint contains only complete blocks. Continue from the same parser
+    // after layout, so a long offscreen tail cannot block the opening lines.
+    if (!this.streaming && replace && this.content.length > 4096 && !this.resolved.outline.headings.length) {
+      const first = this.visibleBlocks(this.content.slice(0, 1536));
+      if (first.length >= 10) {
+        this.arrange(first.slice(0, 8));
+        this.pending = setTimeout(() => this.arrange(this.visibleBlocks(this.content)), 64);
+        return;
+      }
+    }
+    this.arrange(this.visibleBlocks(this.content));
+  }
+
+  private visibleBlocks(text: string): MarkdownBlock[] {
+    const blocks = this.parser.update(text);
+    if (!this.resolved.links.size) { return blocks; }
+    return blocks.filter((block: MarkdownBlock) =>
       block.kind !== 'definition' || !this.resolved.links.has(block.label ?? ''));
-    if (!this.streaming && !this.content.startsWith(this.previous)) { this.revision++; }
+  }
+
+  private arrange(blocks: MarkdownBlock[]): void {
     this.previous = this.content;
     const groups: BlockGroup[] = [];
     for (let i = 0; i < blocks.length;) {
-      const size = i === 0 ? 8 : 12;
+      const size = i === 0 ? 4 : (i < 64 ? 12 : 18);
       const id = String(this.revision) + '-' + String(i);
       const old = this.groups[groups.length];
       const group = old?.id === id ? old : new BlockGroup(id, i === 0);
-      group.update(blocks.slice(i, i + size));
+      const batch = blocks.slice(i, i + size);
+      if (this.resolved.navigation) {
+        group.node = this.resolved.navigation.node(this.slot, this.start + batch[0].offset) + '-group';
+        for (const block of batch) {
+          const target = this.resolved.outline.at(this.slot, this.start + block.offset);
+          if (target) { target.group = group.node; }
+        }
+      }
+      group.update(batch);
       groups.push(group);
       i += size;
     }
@@ -228,7 +284,7 @@ export struct MarkdownRenderer {
       if (this.renderMarkdown) {
         ForEach(this.groups, (group: BlockGroup) => {
           MarkdownGroup({
-            group, theme: this.theme, references: this.resolved, streaming: this.streaming,
+            group, slot: this.slot, start: this.start, theme: this.theme, references: this.resolved, streaming: this.streaming,
             onLink: this.onLink, onCopied: this.onCopied, allowImage: this.allowImage, onCitation: this.onCitation
           })
         }, (group: BlockGroup) => group.id)

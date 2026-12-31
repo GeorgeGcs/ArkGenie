@@ -116,6 +116,7 @@ export class MarkdownEmphasis {
       const last = result[result.length - 1];
       if (last && !part.code && !last.code && !part.href && !last.href && !part.image && !last.image &&
         !last.note && !part.note && !last.citation && !part.citation &&
+        !last.anchor && !part.anchor && !part.reference && !last.reference &&
         part.bold === last.bold && part.italic === last.italic && part.strike === last.strike) {
         last.text += part.text;
       } else { result.push(part); }

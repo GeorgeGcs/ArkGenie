@@ -4,7 +4,8 @@
  */
 import { MarkdownReferences, referenceKey } from './MarkdownLinks';
 import { MarkdownBlock, StreamingMarkdownParser } from './StreamingMarkdownParser';
-import { MarkdownInlineParser } from './MarkdownInlineParser';
+import { MarkdownNavigation } from './MarkdownOutline';
+import { MarkdownInline, MarkdownInlineParser } from './MarkdownInlineParser';
 
 export class MarkdownDocument {
   private parsers: StreamingMarkdownParser[] = [];
@@ -32,22 +33,33 @@ export class MarkdownDocument {
     return result;
   }
 
-  update(parts: string[], streaming: boolean, citations: number = 0): MarkdownReferences {
+  update(parts: string[], streaming: boolean, citations: number = 0,
+    navigation?: MarkdownNavigation, indexHeadings: boolean = false, awaitingDefinitions: boolean = streaming): MarkdownReferences {
     const refs = new MarkdownReferences();
     refs.citations = citations;
+    refs.navigation = navigation;
+    const outline = indexHeadings || parts.some((part: string) => /\]\(\s*<?#/.test(part));
     const order = new Set<string>();
-    if (parts.some((text: string) => text.includes(']:'))) {
+    const pending = awaitingDefinitions && parts.some((text: string) => text.includes('[^'));
+    if (outline || pending || parts.some((text: string) => text.includes(']:'))) {
       for (let index = 0; index < parts.length; index++) {
         const text = parts[index];
         const parser = this.parsers[index] ?? new StreamingMarkdownParser();
         this.parsers[index] = parser;
         const blocks = parser.update(text);
         for (const block of blocks) {
+          if (outline && block.kind === 'heading') {
+            const label = MarkdownInlineParser.parse(block.text).map((span: MarkdownInline) => span.text).join('');
+            refs.outline.add(index, block.offset, label, block.level);
+          }
           if (block.label) {
             if (streaming && index === parts.length - 1 && block === blocks[blocks.length - 1] &&
               !/[\r\n]$/.test(text)) { continue; }
             const map = block.kind === 'footnote' ? refs.notes : refs.links;
-            if (!map.has(block.label) && map.size < 256) { map.set(block.label, block.text); }
+            if (!map.has(block.label) && map.size < 256) {
+              map.set(block.label, block.text);
+              if (block.kind === 'footnote') { refs.outline.add(index, block.offset, block.label, 0, block.label); }
+            }
           } else if (order.size < 256) {
             for (const key of this.labels(block)) { order.add(key); }
           }
@@ -55,9 +67,14 @@ export class MarkdownDocument {
       }
     } else { this.parsers = []; }
     this.parsers.length = Math.min(this.parsers.length, parts.length);
-    order.forEach((key: string) => { if (refs.notes.has(key)) { refs.order.push(key); } });
+    // Keep note numbers stable when definitions follow a streamed card.
+    order.forEach((key: string) => {
+      if (refs.notes.has(key) || pending) { refs.order.push(key); }
+      if (pending && !refs.notes.has(key)) { refs.awaitingNotes = true; }
+    });
     const last = this.current;
-    if (last.citations === refs.citations && this.equals(last.links, refs.links) && this.equals(last.notes, refs.notes) &&
+    if (last.awaitingNotes === refs.awaitingNotes && last.navigation === navigation && last.outline.equals(refs.outline) &&
+      last.citations === refs.citations && this.equals(last.links, refs.links) && this.equals(last.notes, refs.notes) &&
       last.order.length === refs.order.length && last.order.every((id: string, i: number) => refs.order[i] === id)) {
       return last;
     }

@@ -24,14 +24,19 @@ export struct MarkdownInlineView {
   }
 
   private interactive(part: MarkdownInline): boolean {
-    return Boolean(part.href || part.note || part.citation || (part.image && MarkdownInlineParser.allowImage(part.image, this.allowImage)));
+    return Boolean(part.href || (part.anchor && this.references.navigation) || part.note ||
+      part.citation || (part.image && MarkdownInlineParser.allowImage(part.image, this.allowImage)));
   }
 
   private activate(part: MarkdownInline): void {
+    if (part.anchor) { this.references.navigation?.jump(this.references.outline.get(part.anchor)); return; }
     if (part.href) { this.onLink(part.href); }
     if (part.note) {
       const note = this.references.notes.get(part.note);
-      if (note) {
+      const target = this.references.outline.get('^' + part.note);
+      if (note && (note.length > 100 || note.includes('\n')) && target && this.references.navigation) {
+        this.references.navigation.jump(target);
+      } else if (note) {
         this.getUIContext().showAlertDialog({ title: '注释 ' + part.text, message: note,
           confirm: { value: '关闭', action: () => {} } });
       }
@@ -59,7 +64,7 @@ export struct MarkdownInlineView {
           .fontColor(part.code ? this.theme.codeTextColor :
             (this.interactive(part) ? this.theme.quoteBorderColor : this.color))
           .decoration({ type: part.strike ? TextDecorationType.LineThrough :
-            (part.href ? TextDecorationType.Underline : TextDecorationType.None) })
+            (part.href || (part.anchor && this.references.navigation) ? TextDecorationType.Underline : TextDecorationType.None) })
           .onClick(this.interactive(part) ? () => this.activate(part) : undefined)
       }, (part: MarkdownInline) => this.spans.key(part))
     }

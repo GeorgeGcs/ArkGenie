@@ -1,3 +1,4 @@
+import { MarkdownViewport } from './MarkdownViewport';
 import { ChatCardCache } from './ChatCardCache';
 import { A2uiAction, A2uiRendererController, ComponentCatalog, A2uiMediaPolicy, A2uiPlayback } from '@arkgenie/genui';
 import { CardActionHandler, MarkdownRenderContext, nativeMarkdown } from './AssistantContent';
@@ -36,6 +37,7 @@ export struct MessageList {
   @Param onForward: ((messageId: string) => void) | undefined = undefined;
   @Param onDelete: ((messageId: string) => void) | undefined = undefined;
   private scroller: Scroller = new Scroller();
+  private viewport: MarkdownViewport = new MarkdownViewport(this.scroller);
   private following: boolean = true;
   private followTimer: number | null = null;
 
@@ -69,6 +71,7 @@ export struct MessageList {
       Repeat<ChatMessage>(this.controller.messages).each((entry: RepeatItem<ChatMessage>) => {
         ListItem() {
           MessageBubble({
+            viewport: this.viewport,
             message: entry.item,
             enableCards: this.enableCards,
             cardCatalog: this.cardCatalog,
@@ -113,6 +116,7 @@ export struct MessageList {
         }
       }).key((item: ChatMessage) => item.id).virtualScroll()
     }
+    .id(this.viewport.id)
     .width('100%')
     .layoutWeight(1)
     .scrollBar(BarState.Off)

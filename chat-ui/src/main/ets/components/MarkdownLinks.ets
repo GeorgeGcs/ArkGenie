@@ -1,3 +1,5 @@
+import { MarkdownNavigation, MarkdownOutline } from './MarkdownOutline';
+
 /**
  * Link destinations, titles, references and autolinks adapted from markdown-it 15.3.0 (MIT).
  * Copyright (c) 2014 Vitaly Puzrin, Alex Kocharin. See third_party/markdown-it.LICENSE.
@@ -79,5 +81,8 @@ export class MarkdownReferences {
   links: Map<string, string> = new Map();
   notes: Map<string, string> = new Map();
   order: string[] = [];
+  awaitingNotes: boolean = false;
   citations: number = 0;
+  outline: MarkdownOutline = new MarkdownOutline();
+  navigation?: MarkdownNavigation;
 }

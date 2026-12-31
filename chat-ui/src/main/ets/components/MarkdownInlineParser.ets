@@ -17,6 +17,8 @@ export interface MarkdownInline {
   strike?: boolean;
   image?: string;
   note?: string;
+  anchor?: string;
+  reference?: boolean;
   citation?: number;
 }
 
@@ -62,7 +64,12 @@ export class MarkdownInlineParser {
       const end = labels.get(open) as number;
       if (source[end + 1] === '(') {
         const target = readDestination(source, end + 2, true);
-        if (target && !MarkdownInlineParser.allowImage(target.url, policy)) { return true; }
+        if (!target || !MarkdownInlineParser.allowImage(target.url, policy)) { return true; }
+      } else if (/\s/.test(source[end + 1] ?? '')) {
+        // The enhanced parser also accepts spaces before an image destination.
+        let pos = end + 1;
+        while (pos < source.length && /\s/.test(source[pos])) { pos++; }
+        if (source[pos] === '(') { return true; }
       }
     }
     return false;
@@ -134,6 +141,23 @@ export class MarkdownInlineParser {
     return pairs;
   }
 
+  // Match both full and shortcut labels, including unresolved ones. Reuse
+  // linkLabels so code spans and escaped brackets never enter the index.
+  static referenceLabels(source: string): string[] {
+    const result: string[] = [];
+    if (source.length > 131072 || !source.includes('[')) { return result; }
+    const pairs = MarkdownInlineParser.linkLabels(source);
+    for (const open of pairs.keys()) {
+      const end = pairs.get(open) as number;
+      if (end - open > 1000) { continue; }
+      const name = referenceKey(source.slice(open + 1, end));
+      if (!name) { continue; }
+      result.push('l' + name);
+      if (name.startsWith('^')) { result.push('n' + name.slice(1).trim()); }
+    }
+    return result;
+  }
+
   private static target(source: string, pos: number, end: number, labels: Map<number, number>,
     refs?: MarkdownReferences): MarkdownTarget | undefined {
     if (source[end + 1] === '(') { return readDestination(source, end + 2, true); }
@@ -197,20 +221,28 @@ export class MarkdownInlineParser {
             if (image) {
               const alt = parts.map((span: MarkdownInline) => span.text).join('');
               const token = MarkdownInlineParser.token(alt || '图片', false, false, false, '');
+              if (source[end + 1] !== '(') { token.reference = true; }
               if (/^https:\/\//i.test(url)) { token.image = url; }
               result.push(token);
-            } else { result.push(...parts); }
+            } else {
+              if (source[end + 1] !== '(') { for (const part of parts) { part.reference = true; } }
+              const anchor = refs?.outline.fragment(target.url);
+              if (anchor) {
+                for (const part of parts) { part.anchor = anchor; part.href = ''; }
+              }
+              result.push(...parts);
+            }
             pos = target.end; continue;
           }
           if (!image && refs && end - open <= 1000 && source[end + 1] !== '(') {
             const label = source.slice(open + 1, end);
             const note = label.startsWith('^') ? referenceKey(label.slice(1)) : '';
             const citation = /^ref_[1-9]\d{0,3}$/.test(label) ? Number(label.slice(4)) : 0;
-            if (note && refs.notes.has(note)) {
+            if (note && (refs.notes.has(note) || (refs.awaitingNotes && refs.order.includes(note)))) {
               flush();
               const number = refs.order.indexOf(note);
               const token = MarkdownInlineParser.token('[' + (number < 0 ? label : String(number + 1)) + ']', false, false, false, '');
-              token.note = note;
+              if (refs.notes.has(note)) { token.note = note; }
               result.push(token);
               pos = end + 1; continue;
             }
@@ -294,7 +326,7 @@ export class MarkdownSpanCache {
       const part = next[i];
       if (old.text !== part.text || old.bold !== part.bold || old.italic !== part.italic || old.code !== part.code ||
         old.href !== part.href || old.strike !== part.strike || old.image !== part.image || old.note !== part.note ||
-        old.citation !== part.citation) { break; }
+        old.reference !== part.reference || old.anchor !== part.anchor || old.citation !== part.citation) { break; }
       next[i] = old;
     }
     this.previous = text;

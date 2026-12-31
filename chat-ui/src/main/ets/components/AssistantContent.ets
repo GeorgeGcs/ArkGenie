@@ -1,11 +1,14 @@
 import { ChatMessage, MessageContentType, MessageRole, MessageStatus } from '@arkgenie/core';
-import { A2uiAction, A2uiRendererController, A2uiSurfaceView, ComponentCatalog, A2uiMediaPolicy, A2uiPlayback } from '@arkgenie/genui';
+import { cardTextBuilder } from './CardTextView';
+import { A2uiTheme, A2uiAction, A2uiRendererController, A2uiSurfaceView, ComponentCatalog, A2uiMediaPolicy, A2uiPlayback } from '@arkgenie/genui';
 import { ChatTheme } from '../theme/ChatTheme';
 import { ChatCardCache } from './ChatCardCache';
 import { ChatContentPart } from './ChatContentParser';
 import { MarkdownCopyHandler } from './MarkdownActions';
 import { MarkdownDocument } from './MarkdownDocument';
 import { MarkdownReferences } from './MarkdownLinks';
+import { MarkdownViewport } from './MarkdownViewport';
+import { MarkdownNavigation } from './MarkdownOutline';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { MarkdownPreview } from './MarkdownPreview';
 
@@ -15,6 +18,7 @@ export class MarkdownRenderContext {
   @Trace preview: string = '';
   @Trace streaming: boolean = false;
   @Trace theme: ChatTheme = ChatTheme.default();
+  @Trace slot: number = 0;
   @Trace identity: string = '';
   @Trace references: MarkdownReferences = new MarkdownReferences();
   allowImage: (url: string) => boolean = () => false;
@@ -28,7 +32,7 @@ export type CardActionHandler = (messageId: string, action: A2uiAction, controll
 @Builder
 function renderNativeMarkdown(context: MarkdownRenderContext): void {
   MarkdownRenderer({
-    content: context.preview, theme: context.theme, onLink: context.onLink, streaming: context.streaming,
+    slot: context.slot, content: context.preview, theme: context.theme, onLink: context.onLink, streaming: context.streaming,
     allowImage: context.allowImage, references: context.references, onCitation: context.onCitation, onCopied: context.onCopied
   })
 }
@@ -41,6 +45,7 @@ struct MarkdownSlot {
   @Param streaming: boolean = false;
   @Param allowImage: (url: string) => boolean = () => false;
   @Param standalone: boolean = false;
+  @Param slot: number = 0;
   @Param identity: string = '';
   @Param references: MarkdownReferences | undefined = undefined;
   @Event onCitation: (index: number) => void = () => {};
@@ -61,8 +66,9 @@ struct MarkdownSlot {
     this.updateText();
   }
 
-  @Monitor('content', 'theme', 'streaming', 'identity', 'references')
+  @Monitor('content', 'theme', 'streaming', 'identity', 'references', 'slot')
   updateText(): void {
+    this.context.slot = this.slot;
     this.context.identity = this.identity;
     this.context.references = this.references ?? this.document.update([this.content], this.streaming);
     this.context.content = this.content;
@@ -92,6 +98,7 @@ struct MarkdownSlot {
 
 @ObservedV2
 class MessageSegment {
+  @Trace slot: number = 0;
   @Trace part: ChatContentPart;
   @Trace showSource: boolean = false;
 
@@ -104,6 +111,7 @@ class MessageSegment {
 export struct AssistantContent {
   @Require @Param message: ChatMessage;
   @Require @Param theme: ChatTheme;
+  @Param viewport: MarkdownViewport | undefined = undefined;
   @Param enableCards: boolean = false;
   @Param cardCatalog: ComponentCatalog | undefined = undefined;
   @Param cardCache: ChatCardCache = new ChatCardCache();
@@ -118,6 +126,8 @@ export struct AssistantContent {
   @Event onCitation: (index: number) => void = () => {};
   @Event onCopied: MarkdownCopyHandler = () => {};
   private document: MarkdownDocument = new MarkdownDocument();
+  private navigation?: MarkdownNavigation;
+  private owner: string = '';
   @Local private references: MarkdownReferences = new MarkdownReferences();
   @Local private segments: MessageSegment[] = [];
 
@@ -126,6 +136,7 @@ export struct AssistantContent {
   }
 
   aboutToDisappear(): void {
+    if (this.navigation) { this.navigation.current = ''; }
     this.detach();
     for (const segment of this.segments) {
       segment.part.controller?.setActionGuard(() => false);
@@ -141,9 +152,15 @@ export struct AssistantContent {
   @Monitor('message', 'message.generation', 'message.content', 'message.contentType', 'message.status', 'enableCards', 'cardCache', 'cardCatalog', 'citationCount')
   refresh(): void {
     this.detach();
+    const owner = this.message.id + '-' + this.message.generation;
+    if (this.owner !== owner) {
+      this.owner = owner;
+      if (this.navigation) { this.navigation.current = ''; }
+      this.navigation = this.viewport?.connect(this.getUIContext());
+    }
     if (!this.enableCards || this.message.role !== MessageRole.ASSISTANT) {
       this.segments = [];
-      this.references = this.document.update([this.message.content], this.message.isStreaming, this.citationCount);
+      this.references = this.document.update([this.message.content], this.message.isStreaming, this.citationCount, this.navigation);
       return;
     }
     const id = this.message.id;
@@ -152,19 +169,26 @@ export struct AssistantContent {
       this.message.contentType === MessageContentType.CARD);
     this.references = this.document.update(parts.filter((p: ChatContentPart) => p.kind === 'markdown')
       .map((p: ChatContentPart) => p.text), this.message.isStreaming && parts[parts.length - 1]?.kind === 'markdown',
-      this.citationCount);
+      this.citationCount, this.navigation, false, this.message.isStreaming);
     const previous = this.segments;
+    let slot = 0;
     this.segments = parts.map((item: ChatContentPart, index: number): MessageSegment => {
       const controller = item.controller;
       if (controller && item.ready) {
         controller.setActionGuard(() => true);
         controller.setActionListener((action: A2uiAction) => this.onCardAction(id, action, controller));
       }
-      const segment = previous[index];
-      if (!segment || segment.part.id !== item.id) { return new MessageSegment(item); }
+      const old = previous[index];
+      const segment = old?.part.id === item.id ? old : new MessageSegment(item);
+      if (item.kind === 'markdown') { segment.slot = slot++; }
       segment.part = item;
       return segment;
     });
+  }
+
+  @Computed
+  get cardTheme(): A2uiTheme {
+    return this.theme.darkMode ? A2uiTheme.dark() : new A2uiTheme();
   }
 
   @LocalBuilder
@@ -213,7 +237,7 @@ export struct AssistantContent {
             A2uiSurfaceView({
               controller: segment.part.controller as A2uiRendererController,
               surfaceId: segment.part.surfaceId,
-              embedded: true,
+              embedded: true, theme: this.cardTheme, textBuilder: cardTextBuilder,
               allowImage: this.allowCardImage,
               allowMedia: this.allowMedia, playback: this.playback, mediaReady: segment.part.ready,
               markdownBuilder: this.cardMarkdown
@@ -225,7 +249,7 @@ export struct AssistantContent {
             this.fallback(segment)
           } else {
             MarkdownSlot({
-              content: segment.part.text, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
+              slot: segment.slot, content: segment.part.text, theme: this.theme, onLink: this.onLink, renderer: this.markdownBuilder,
               references: this.references, allowImage: this.allowMarkdownImage,
               onCitation: this.onCitation, onCopied: this.onCopied,
               identity: this.message.id + '-' + this.message.generation + '-' + segment.part.id,
@@ -234,7 +258,7 @@ export struct AssistantContent {
             })
           }
         }, (segment: MessageSegment, index: number) =>
-          this.message.generation + '-' + index + '-' + segment.part.id + '-' + segment.part.ready)
+          this.message.generation + '-' + index + '-' + segment.part.id)
       }
     }
     .width('100%')
